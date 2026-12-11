@@ -3,13 +3,13 @@ import { Effect } from "@animate-ui/react/primitives/effects/effect";
 import { AnimatePresence, LayoutGroup, motion, useIsPresent, useReducedMotion } from "motion/react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Bar, BarChart, CartesianGrid, getNiceTickValues, LabelList, ReferenceLine, XAxis, YAxis } from "recharts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Bar, BarChart, CartesianGrid, getNiceTickValues, Label, LabelList, Line, LineChart, PolarAngleAxis, PolarRadiusAxis, RadialBar, RadialBarChart, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  ArrowUp, BadgeCheck, Bell, ChevronDown, ChevronRight, ChevronsUpDown, Copy, CornerDownRight, CreditCard, EllipsisVertical, FilePenLine, FileText, FileUp,
-  CircleHelp, Download, GlobeIcon, LayoutGrid, LogOut, MessageSquare, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PaperclipIcon, Pencil, Plus, Save, Search, Sparkles, Square, Sun, ThumbsDown, ThumbsUp, Trash2, Volume2, X,
+  ArrowUp, BadgeCheck, Bot, ChevronDown, ChevronRight, ChevronsUpDown, Copy, CornerDownRight, EllipsisVertical, FilePenLine, FileText, FileUp,
+  CircleHelp, Download, GlobeIcon, LayoutGrid, ListChecks, LogOut, MessageSquare, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PaperclipIcon, Pencil, Plus, Save, Search, Square, Sun, ThumbsDown, ThumbsUp, Trash2, Volume2, X,
 } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -19,7 +19,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
@@ -28,7 +28,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from "@/components/ui/input-group";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -45,14 +45,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { downloadReportPdf } from "./report-pdf.js";
-import { answerData, dominantQuestion, format, groups, importAnswer, period, questions, removeReports, reportEvidence, reportNames, reportOverview, starter } from "./data";
+import { InlineReportText, FormattedReportText } from "./report-editor";
+import { ProjectDetails } from "./project-details";
+import { answerData, demoReport, dominantQuestion, format, groups, importAnswer, nextStepContent, nextStepQuestion, period, quarterHighlights, questions, removeReports, reportEvidence, reportFollowUps, reportNames, reportOverview, reportTableSeries, starter } from "./data";
 import { fileAccess, filesInSession, inspectFile, removeFile } from "./files";
 import logoMarkup from "./fns-logo.svg";
 import markMarkup from "./fns-mark.svg";
-import profileAvatar from "./shadcn-avatar.jpg";
+import profileAvatar from "./profile-avatar.jpg";
 import DotGrid from "./react-bits/DotGrid";
 
 const storageKey = "vector-workspace-v1";
+const profileName = "Илья Ажбекберов";
 const analysisActions = ["Проверить своевременность уплаты налогов", "Сравнить налоговую нагрузку", "Сравнить выручку", "Разобрать начисление пеней", "Оценить зависимость от контрагентов"];
 const types = { typical: "Типовой", saved: "Сохранённый", imported: "Загруженный" };
 const reportStatuses = {
@@ -68,12 +71,24 @@ const reportTypeDescriptions = {
 };
 const idFor = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const normalized = text => text.trim().toLocaleLowerCase("ru");
+const reportContextIds = (report, chosen = []) => report ? [report.id, ...chosen.filter(id => id !== report.id)] : chosen;
 const reportExtensions = ["csv", "tsv", "txt", "pdf", "xlsx", "doc", "docx", "odt"];
 const photoTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif" };
 const extensionOf = name => name.split(".").at(-1).toLowerCase();
 function readWorkspace() {
-  try { return JSON.parse(localStorage.getItem(storageKey)) || {}; }
-  catch { return {}; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey)) || {};
+    if (saved.quarterDemoAdded) return saved;
+    const reports = saved.reports;
+    return {
+      ...saved,
+      quarterDemoAdded: true,
+      ...(Array.isArray(reports) && !reports.some(report => report.id === demoReport.id)
+        ? { reports: [demoReport, ...(reports.length ? reports : starter.filter(report => report.id !== demoReport.id))] }
+        : {}),
+    };
+  }
+  catch { return { quarterDemoAdded: true }; }
 }
 
 function Actions({ label, sections }) {
@@ -91,10 +106,6 @@ function Actions({ label, sections }) {
       </React.Fragment>)}
     </DropdownMenuContent>
   </DropdownMenu>;
-}
-
-function ReportBadge({ type }) {
-  return <Badge variant={type === "saved" ? "secondary" : "outline"}>{types[type]}</Badge>;
 }
 
 function sourceReportId(report) {
@@ -125,7 +136,8 @@ function reportRows(visible, reports, tree, collapsedIds, searching) {
   }
   visible.forEach(addRow);
   return [...roots.values()]
-    .sort((a, b) => Number(b.report.type === "typical") - Number(a.report.type === "typical") || a.status.order - b.status.order)
+    .sort((a, b) => Number(b.report.id === demoReport.id) - Number(a.report.id === demoReport.id)
+      || Number(b.report.type === "typical") - Number(a.report.type === "typical") || a.status.order - b.status.order)
     .flatMap(row => flatten(row));
 }
 
@@ -141,9 +153,10 @@ function isReportDescendant(report, ancestorId, byId) {
 function ReportTitleLink({ report, sourceName, onOpen }) {
   const Icon = reportIcons[report.type];
   return <Tooltip disableHoverablePopup>
-    <TooltipTrigger render={<Button variant="ghost" className="h-auto min-h-8 max-w-60 justify-start px-2 py-1 text-left whitespace-normal"
+    <TooltipTrigger render={<Button variant="ghost" className="h-auto min-h-8 min-w-0 max-w-60 shrink justify-start px-2 py-1 text-left whitespace-normal"
+      data-guide={report.id === demoReport.id ? "demo-report" : undefined}
       aria-description={sourceName ? "На основе отчёта «" + sourceName + "»" : undefined} onClick={onOpen} />}>
-      <Icon aria-hidden="true" />{report.name}
+      <Icon aria-hidden="true" /><span className="min-w-0 wrap-break-word">{report.name}</span>
     </TooltipTrigger>
     <TooltipContent className="pointer-events-none flex-col items-start gap-1">
       <span className="font-medium">{types[report.type]} отчёт</span>
@@ -164,7 +177,7 @@ function CatalogReportRow({ row, searching, selected, onSelect, onToggle, onOpen
     <TableCell className="w-9 pl-3">
       <Checkbox checked={selected} onCheckedChange={onSelect} aria-label={"Выбрать отчёт «" + report.name + "»"} />
     </TableCell>
-    <TableCell className="pl-3">
+    <TableCell className="pr-4 pl-3">
       <div className="flex items-center gap-1" style={{ paddingInlineStart: Math.max(0, depth - 1) * 16 }}>
         {nested && <span className="flex w-6 shrink-0 justify-end pr-1 text-muted-foreground" aria-hidden="true">
           <CornerDownRight className="size-3.5" />
@@ -205,8 +218,86 @@ const reportChartConfig = {
   value: { label: "Значение", theme: { light: "var(--chart-4)", dark: "var(--chart-1)" } },
 };
 
-function ReportChart({ bars, unit }) {
-  const [view, setView] = useState("horizontal");
+const quarterChartSize = { width: 300, height: 128 };
+const arrearsChartConfig = { value: { label: "Просрочка, млн ₽", color: "var(--destructive)" } };
+const debtChartConfig = { value: { label: "Долг покупателей, млн ₽", theme: reportChartConfig.value.theme } };
+const coverageChartConfig = { complete: { label: "Есть данные за сентябрь", theme: reportChartConfig.value.theme } };
+
+function QuarterArrearsChart({ points }) {
+  return <figure aria-label={points.map(({ label, value }) => label + " — " + format(value) + " млн ₽").join(", ")}>
+    <ChartContainer config={arrearsChartConfig} className="aspect-auto h-32 w-full" initialDimension={quarterChartSize}>
+      <BarChart accessibilityLayer data={points} margin={{ top: 20, right: 8, bottom: 0, left: 8 }}>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickMargin={8} />
+        <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+        <Bar dataKey="value" fill="var(--color-value)" radius={5} maxBarSize={62} isAnimationActive={false}>
+          <LabelList position="top" offset={7} className="fill-foreground" formatter={value => format(value) + "\u00a0млн\u00a0₽"} />
+        </Bar>
+      </BarChart>
+    </ChartContainer>
+  </figure>;
+}
+
+function QuarterDebtChart({ points }) {
+  return <figure aria-label={"Долг покупателей «Вектор-Торг». " + points.map(({ label, value }) => label + " — " + format(value) + " млн ₽").join(", ")}>
+    <ChartContainer config={debtChartConfig} className="aspect-auto h-32 w-full" initialDimension={quarterChartSize}>
+      <LineChart accessibilityLayer data={points} margin={{ top: 19, right: 24, bottom: 0, left: 24 }}>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} tickMargin={8} padding={{ left: 24, right: 24 }} />
+        <YAxis domain={[0, "dataMax"]} tickCount={4} hide />
+        <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+        <Line dataKey="value" type="linear" stroke="var(--color-value)" strokeWidth={2}
+          dot={{ fill: "var(--color-value)" }} activeDot={{ r: 5 }} isAnimationActive={false}>
+          <LabelList position="top" offset={8} className="fill-foreground" formatter={value => format(value) + "\u00a0млн\u00a0₽"} />
+        </Line>
+      </LineChart>
+    </ChartContainer>
+  </figure>;
+}
+
+function QuarterCoverageChart({ complete, total }) {
+  return <figure aria-label={"Данные за сентябрь есть у " + complete + " из " + total + " компаний"}>
+    <ChartContainer aria-hidden="true" config={coverageChartConfig} className="aspect-auto h-32 w-full" initialDimension={quarterChartSize}>
+      <RadialBarChart data={[{ complete, fill: "var(--color-complete)" }]} startAngle={90} endAngle={-270} innerRadius={45} outerRadius={58}>
+        <PolarAngleAxis type="number" domain={[0, total]} tick={false} axisLine={false} />
+        <RadialBar dataKey="complete" background={{ fill: "var(--muted)" }} cornerRadius={6} isAnimationActive={false} />
+        <PolarRadiusAxis tick={false} tickLine={false} axisLine={false}>
+          <Label content={({ viewBox }) => viewBox && "cx" in viewBox &&
+            <text x={viewBox.cx} y={viewBox.cy} textAnchor="middle" dominantBaseline="middle">
+              <tspan className="fill-muted-foreground text-xs">сентябрь</tspan>
+            </text>
+          } />
+        </PolarRadiusAxis>
+      </RadialBarChart>
+    </ChartContainer>
+  </figure>;
+}
+
+function QuarterHighlightChart({ type, ...data }) {
+  if (type === "bar") return <QuarterArrearsChart {...data} />;
+  if (type === "line") return <QuarterDebtChart {...data} />;
+  return <QuarterCoverageChart {...data} />;
+}
+
+function CatalogActionCard({ icon: Icon, title, description, onClick }) {
+  const titleId = React.useId();
+  const descriptionId = React.useId();
+  return <Card size="sm" className="relative min-h-32">
+    <Button variant="ghost" className="absolute inset-0 size-full rounded-xl focus-visible:ring-inset"
+      aria-labelledby={titleId} aria-describedby={descriptionId} onClick={onClick} />
+    <CardHeader className="pointer-events-none relative flex flex-1 flex-col items-start justify-between gap-4">
+      <Badge variant="secondary" className="size-8 rounded-lg px-0" aria-hidden="true"><Icon /></Badge>
+      <div className="grid gap-1">
+        <CardTitle id={titleId}>{title}</CardTitle>
+        <CardDescription id={descriptionId}>{description}</CardDescription>
+      </div>
+    </CardHeader>
+  </Card>;
+}
+
+function ReportChart({ bars, unit, initialView = "horizontal", onViewChange, table }) {
+  const [localView, setLocalView] = useState(initialView);
+  const view = onViewChange ? initialView : localView;
   const data = bars.map(([company, value]) => ({ company, value }));
   const max = Math.max(0, ...data.map(({ value }) => value));
   const min = Math.min(0, ...data.map(({ value }) => value));
@@ -220,14 +311,14 @@ function ReportChart({ bars, unit }) {
   const displayValue = value => format(value) + unit;
   return <div className="flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-medium">График <span className="text-xs font-normal text-muted-foreground">· {unit.trim()}</span></h3>
-      <ToggleGroup value={[view]} onValueChange={([next]) => next && setView(next)} variant="outline" size="sm" spacing={0} aria-label="Вид графика">
+      <h3 className="text-sm font-medium">{view === "table" ? "Таблица" : "График"}{unit && <span className="text-xs font-normal text-muted-foreground"> · {unit.trim()}</span>}</h3>
+      <ToggleGroup value={[view]} onValueChange={([next]) => next && (onViewChange ?? setLocalView)(next)} variant="outline" size="sm" spacing={0} aria-label="Вид графика">
         <ToggleGroupItem value="horizontal">Полосы</ToggleGroupItem>
         <ToggleGroupItem value="vertical">Столбцы</ToggleGroupItem>
         <ToggleGroupItem value="table">Таблица</ToggleGroupItem>
       </ToggleGroup>
     </div>
-    {view === "table" ? <EvidenceTable headings={["Показатель", "Значение"]} rows={bars.map(([label, value]) => [label, displayValue(value)])} />
+    {view === "table" ? (table ?? <EvidenceTable headings={["Показатель", "Значение"]} rows={bars.map(([label, value]) => [label, displayValue(value)])} />)
       : <figure aria-label="Сравнение показателей">
         <ChartContainer config={reportChartConfig} className="aspect-auto w-full" style={{ height }} initialDimension={{ width: 460, height }}>
           <BarChart accessibilityLayer data={data} layout={horizontal ? "vertical" : "horizontal"}
@@ -252,18 +343,20 @@ function ReportChart({ bars, unit }) {
   </div>;
 }
 
-const reportBlockLabels = { text: "Вывод", stats: "Показатели", bars: "График", rows: "Таблица", note: "Примечание" };
+const reportBlockLabels = { text: "Вывод", stats: "Показатели", bars: "График", rows: "Таблица", note: "Примечание", nextStep: "Рекомендация" };
 const reportDragType = "application/x-vector-report-block";
 const dataBlocks = ["stats", "bars", "rows"];
 const defaultBlocks = data => dataBlocks.filter(key => data[key]?.length && (key !== "rows" || !data.bars));
 const answerTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
 const answerDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" });
+const savedReportDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
 
 function responseBlocks(response) {
-  const { key, data, editorial, source, answer, scope, fileReportId, fileMode } = response;
+  const { key, data, editorial, source, answer, scope, followUp, fileReportId, fileMode } = response;
   if (editorial?.composition) return editorial.composition.map(block => ({ ...block, id: key + "/" + block.id }));
-  const blockOrigin = { sourceId: source?.id, answer, scope, fileReportId, fileMode };
-  const kinds = ["text", ...(editorial?.blocks ?? defaultBlocks(data)), ...(data.note ? ["note"] : [])];
+  const blockOrigin = { sourceId: source?.id, answer, scope, followUp, fileReportId, fileMode };
+  const kinds = ["text", ...(editorial?.blocks ?? defaultBlocks(data)),
+    ...(data.note ? ["note"] : []), ...(data.nextStep ? ["nextStep"] : [])];
   return kinds.map(kind => ({
     id: key + "/" + kind,
     kind, origin: blockOrigin,
@@ -274,9 +367,13 @@ function responseBlocks(response) {
   }));
 }
 
-function blockText({ kind, data }) {
+function blockText({ kind, data, origin }) {
   if (kind === "text") return [data.title, data.text].filter(Boolean).join("\n\n");
   if (kind === "note") return data.note;
+  if (kind === "nextStep") {
+    const { action, detail } = nextStepContent(data.nextStep);
+    return [nextStepQuestion(origin?.answer), action, detail].filter(Boolean).join("\n");
+  }
   if (kind === "stats") return data.stats.map(([label, value]) => label + " — " + value).join("\n");
   if (kind === "bars") return data.bars.map(([label, value]) => label + " — " + format(value) + data.unit).join("\n");
   return [data.headings, ...data.rows].map(row => row.join("\t")).join("\n");
@@ -313,23 +410,36 @@ function ReplyToolbar({ timestamp, rating, reading, onCopy, onRate, onSpeak, onS
   </div>;
 }
 
-function AnswerBlock({ block }) {
+function AnswerBlock({ block, onChartViewChange }) {
   const { kind, data } = block;
   if (kind === "text") return <>
     {block.edited && <Badge variant="outline" className="mb-2">Отредактировано</Badge>}
     {data.title && <h2 className="text-lg font-semibold">{data.title}</h2>}
-    {data.text && <p className="mt-2 max-w-[72ch] text-sm leading-6 whitespace-pre-line">{data.text}</p>}
+    {data.text && <p className="mt-2 max-w-[72ch] text-sm leading-6 whitespace-pre-line"><FormattedReportText value={data.text} runs={data.runs} /></p>}
   </>;
   if (kind === "note") return <Alert role="note"><AlertDescription>{data.note}</AlertDescription></Alert>;
+  if (kind === "nextStep") {
+    const { action, detail } = nextStepContent(data.nextStep);
+    return <div className="grid gap-2">
+      <p className="text-sm leading-6">{nextStepQuestion(block.origin?.answer)}</p>
+      <Alert role="note" className="gap-y-1 px-3 py-2.5">
+        <ListChecks />
+        {action && <AlertTitle className="font-semibold">{action}</AlertTitle>}
+        <AlertDescription className="leading-6">{detail}</AlertDescription>
+      </Alert>
+    </div>;
+  }
   if (kind === "stats") return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
         {data.stats.map(([label, value]) => <Card key={label} size="sm" className="border ring-0">
           <CardContent><dl><dt className="text-xs text-muted-foreground">{label}</dt><dd className="numeric text-lg font-semibold">{value}</dd></dl></CardContent>
         </Card>)}
       </div>;
+  const table = kind === "rows" ? <EvidenceTable headings={data.headings} rows={data.rows} /> : undefined;
+  const series = kind === "bars" ? data : data.view && reportTableSeries(data.headings, data.rows);
   return <Card size="sm" className="border ring-0">
-    {kind === "rows" && <CardHeader><h3 className="text-sm font-medium">Таблица</h3></CardHeader>}
-    <CardContent>{kind === "bars" ? <ReportChart bars={data.bars} unit={data.unit} />
-      : <EvidenceTable headings={data.headings} rows={data.rows} />}</CardContent>
+    {!series && <CardHeader><h3 className="text-sm font-medium">Таблица</h3></CardHeader>}
+    <CardContent>{series ? <ReportChart bars={series.bars} unit={series.unit} initialView={data.view}
+      onViewChange={onChartViewChange} table={table} /> : table}</CardContent>
     {block.edited && <CardContent><Badge variant="outline">Отредактировано</Badge></CardContent>}
   </Card>;
 }
@@ -342,7 +452,7 @@ function AnswerTime({ timestamp }) {
 
 function Answer({ response, draggable }) {
   return <div className="thread-answer">
-    {responseBlocks(response).map(block => <div key={block.id} className="answer-block min-w-0" draggable={draggable || undefined}
+    {responseBlocks(response).map(block => <div key={block.id} className="answer-block min-w-0" data-block-kind={block.kind} draggable={draggable || undefined}
       onDragStart={draggable ? event => {
         event.dataTransfer.effectAllowed = "copy";
         event.dataTransfer.setData(reportDragType, block.id);
@@ -422,116 +532,102 @@ function PdfPreview({ report }) {
   </Card>;
 }
 
-function InlineReportText({ value = "", label, onChange, multiline = false, className = "" }) {
-  const [editing, setEditing] = useState(false);
-  const InputComponent = multiline ? Textarea : Input;
-  return editing ? <InputComponent aria-label={label} autoFocus value={value}
-    className={multiline ? "field-sizing-content min-h-14" : undefined}
-    maxLength={multiline ? 1600 : 180} onChange={event => onChange(event.target.value)} onBlur={() => setEditing(false)}
-    onKeyDown={event => {
-      if (event.key === "Escape" || (event.key === "Enter" && !multiline)) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.currentTarget.blur();
-      }
-    }} /> : <Button type="button" variant="ghost" aria-label={"Редактировать " + label.toLowerCase()}
-    className={"h-auto w-full justify-start px-2 py-1 text-left whitespace-pre-wrap wrap-anywhere " + className}
-    onClick={() => setEditing(true)}>{value || label}</Button>;
-}
-
 function EditableReportBlock({ block, onChange }) {
   const { kind, data } = block;
-  if (kind === "text") return <div className="flex flex-col">
-    <InlineReportText label="Заголовок вывода" value={data.title} className="font-semibold" onChange={title => onChange({ ...data, title })} />
-    <InlineReportText label="Текст вывода" value={data.text} multiline className="font-normal leading-6" onChange={text => onChange({ ...data, text })} />
+  const changeView = view => onChange({ ...data, view });
+  if (kind === "text") return <div className="flex flex-col gap-2">
+    <InlineReportText as="h4" label="Заголовок вывода" value={data.title} className="font-semibold" onChange={title => onChange({ ...data, title })} />
+    <InlineReportText label="Текст вывода" value={data.text} runs={data.runs} multiline limit={1600}
+      className="text-sm leading-6" onChange={(text, runs) => onChange({ ...data, text, runs })} />
   </div>;
-  if (kind === "rows") return <Table>
-    <TableHeader><TableRow>{data.headings.map((label, index) => <TableHead key={index}>{label}</TableHead>)}</TableRow></TableHeader>
-    <TableBody>{data.rows.map((row, i) => <TableRow key={i}>
-      {data.headings.map((label, j) => <TableCell key={j} className="min-w-24 whitespace-normal">
-        <InlineReportText label={label + ", строка " + (i + 1)} value={String(row[j] ?? "")}
-          onChange={value => onChange({ ...data, rows: data.rows.map((item, index) => index === i
-            ? data.headings.map((_, column) => column === j ? value : item[column]) : item) })} />
-      </TableCell>)}
-    </TableRow>)}</TableBody>
-  </Table>;
-  return <AnswerBlock block={block} />;
+  if (kind === "rows") {
+    const table = <Table>
+      <TableHeader><TableRow>{data.headings.map((label, index) => <TableHead key={index}>{label}</TableHead>)}</TableRow></TableHeader>
+      <TableBody>{data.rows.map((row, i) => <TableRow key={i}>
+        {data.headings.map((label, j) => <TableCell key={j} className="min-w-24 whitespace-normal">
+          <InlineReportText label={label + ", строка " + (i + 1)} value={String(row[j] ?? "")}
+            onChange={value => onChange({ ...data, rows: data.rows.map((item, index) => index === i
+              ? data.headings.map((_, column) => column === j ? value : item[column]) : item) })} />
+        </TableCell>)}
+      </TableRow>)}</TableBody>
+    </Table>;
+    const series = reportTableSeries(data.headings, data.rows);
+    return <Card size="sm" className="border ring-0"><CardContent>{series
+      ? <ReportChart {...series} initialView={data.view ?? "table"} onViewChange={changeView} table={table} />
+      : table}</CardContent></Card>;
+  }
+  return <AnswerBlock block={block} onChartViewChange={kind === "bars" ? changeView : undefined} />;
 }
 
-function ReportBuilder({ draft, candidates, parents, savedReports, onChange, onAdd, onSave, onPreview }) {
+function ReportBuilder({ draft, candidates, parents, savedReports, onChange, onAdd, onSave, onPreview, onClose }) {
   const [over, setOver] = useState(false);
-  const available = candidates.filter(block => !draft.blocks.some(item => item.id === block.id));
   const valid = draft.name.trim() && draft.blocks.length && draft.blocks.every(block =>
     block.kind !== "text" || block.data.title?.trim() || block.data.text?.trim());
-  return <form className="flex flex-col gap-4" onSubmit={event => {
+  return <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => {
     event.preventDefault();
     if (valid) onSave();
   }}>
-    {savedReports.length > 0 && <Collapsible>
-      <CollapsibleTrigger render={<Button type="button" variant="ghost" size="sm" className="w-full justify-between" />}>
-        Сохранённые отчёты<ChevronDown data-icon="inline-end" />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="max-h-48 overflow-auto">
-        {savedReports.map(report => <Button key={report.id} type="button" variant="ghost"
-          className="h-auto w-full justify-start gap-2 px-2 py-1.5" onClick={event => onPreview(event.currentTarget, report)}>
-          <FilePenLine />
-          <span className="grid min-w-0 text-left"><span className="truncate">{report.name}</span>
-            <span className="text-xs text-muted-foreground">{report.savedAt ? answerDate.format(report.savedAt) : report.period}</span>
-          </span>
-        </Button>)}
-      </CollapsibleContent>
-    </Collapsible>}
-    <InlineReportText label="Название отчёта" value={draft.name} className="text-lg font-semibold"
-      onChange={name => onChange({ name: name.slice(0, 90) })} />
-    <div className="flex flex-col gap-3" data-report-drop-target data-drag-over={over || undefined}
-      onDragOver={event => {
-        if (!event.dataTransfer.types.includes(reportDragType)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
-        setOver(true);
-      }}
-      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false); }}
-      onDrop={event => {
-        event.preventDefault();
-        setOver(false);
-        const block = candidates.find(item => item.id === event.dataTransfer.getData(reportDragType));
-        if (block) onAdd(block);
-      }}>
-      {draft.blocks.map(block => <div key={block.id} className="flex min-w-0 flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-          <span className="text-xs font-medium">{reportBlockLabels[block.kind]}</span>
-          <Button type="button" variant="ghost" size="icon-xs" aria-label={"Убрать блок «" + reportBlockLabels[block.kind] + "»"}
-            onClick={() => onChange({ blocks: draft.blocks.filter(item => item.id !== block.id) })}><X /></Button>
+    <div className="report-builder-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="report-builder-layout gap-5">
+        <div className="flex min-w-0 flex-col gap-5">
+          <InlineReportText as="h3" label="Название отчёта" value={draft.name} limit={90}
+            className="text-xl font-semibold" onChange={name => onChange({ name })} />
+          <div className="flex flex-col gap-3" data-report-drop-target data-drag-over={over || undefined}
+            onDragOver={event => {
+              if (!event.dataTransfer.types.includes(reportDragType)) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "copy";
+              setOver(true);
+            }}
+            onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setOver(false); }}
+            onDrop={event => {
+              event.preventDefault();
+              setOver(false);
+              const id = event.dataTransfer.getData(reportDragType);
+              const block = candidates.find(item => item.id === id);
+              if (block) onAdd(block);
+            }}>
+            {draft.blocks.map(block => <div key={block.id} className="flex min-w-0 flex-col gap-2">
+              <div className="flex items-center gap-2 text-muted-foreground">
+                {block.kind !== "text" && block.kind !== "nextStep" && <span className="text-xs font-medium">{reportBlockLabels[block.kind]}</span>}
+                <Button type="button" variant="ghost" size="icon-xs" className="ml-auto" aria-label={"Убрать блок «" + reportBlockLabels[block.kind] + "»"}
+                  onClick={() => onChange({ blocks: draft.blocks.filter(item => item.id !== block.id) })}><X /></Button>
+              </div>
+              <EditableReportBlock block={block} onChange={data => onChange({ blocks: draft.blocks.map(item =>
+                item.id === block.id ? { ...item, edited: item.edited || Object.keys(data).some(key => key !== "view" && data[key] !== item.data[key]), data } : item) })} />
+            </div>)}
+            <Empty className="min-h-24 flex-none gap-2 border border-dashed p-3 md:p-4">
+              <EmptyHeader><EmptyDescription>Перетащите блок из ответа</EmptyDescription></EmptyHeader>
+            </Empty>
+          </div>
         </div>
-        <EditableReportBlock block={block} onChange={data => onChange({ blocks: draft.blocks.map(item =>
-          item.id === block.id ? { ...item, edited: true, data } : item) })} />
-      </div>)}
-      <Empty className="min-h-24 flex-none gap-2 border border-dashed p-3 md:p-4">
-        <EmptyHeader><EmptyDescription>Перетащите блок из ответа или выберите его из списка.</EmptyDescription></EmptyHeader>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" disabled={!available.length} />}>
-            <Plus data-icon="inline-start" />Добавить блок
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="max-w-72">
-            <DropdownMenuGroup>
-              {available.map(block => <DropdownMenuItem key={block.id} onClick={() => onAdd(block)}>
-                <span className="truncate" title={block.label}>{reportBlockLabels[block.kind]} · {block.label}</span>
-              </DropdownMenuItem>)}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </Empty>
+        <aside className="flex min-w-0 flex-col gap-2" aria-label="Последние отчёты">
+          <h3 className="text-sm font-medium">Последние отчёты</h3>
+          {savedReports.length ? savedReports.map(report => <Button key={report.id} type="button" variant="secondary"
+              className="h-auto w-full justify-start px-2.5 py-1.5" onClick={event => onPreview(event.currentTarget, report)}>
+              <span className="grid min-w-0 text-left"><span className="whitespace-normal" title={report.name}>{report.name}</span>
+                <span className="whitespace-normal text-xs text-muted-foreground">{report.savedAt ? savedReportDate.format(report.savedAt) : report.period}</span>
+              </span>
+            </Button>) : <p className="text-xs text-muted-foreground">Пока нет сохранённых отчётов</p>}
+        </aside>
+      </div>
     </div>
-    <FieldGroup><Field>
-      <FieldLabel htmlFor="draft-parent-report">Связать с отчётом</FieldLabel>
-      <NativeSelect className="w-full" id="draft-parent-report" value={draft.parentId ?? ""} onChange={event => onChange({ parentId: event.target.value })}>
-        <NativeSelectOption value="">Самостоятельный отчёт</NativeSelectOption>
-        {parents.map(report => <NativeSelectOption key={report.id} value={report.id}>{report.name}</NativeSelectOption>)}
-      </NativeSelect>
-    </Field></FieldGroup>
-    <Button type="submit" className="w-fit" disabled={!valid}><Save data-icon="inline-start" />
-      {draft.base.existingId ? "Сохранить изменения" : "Сохранить отчёт"}
-    </Button>
+    <Separator />
+    <SheetFooter className="gap-3">
+      <FieldGroup><Field>
+        <FieldLabel htmlFor="draft-parent-report">Связать с исходным отчётом</FieldLabel>
+        <NativeSelect className="w-full" id="draft-parent-report" value={draft.parentId ?? ""} onChange={event => onChange({ parentId: event.target.value })}>
+          <NativeSelectOption value="">Самостоятельный отчёт</NativeSelectOption>
+          {parents.map(report => <NativeSelectOption key={report.id} value={report.id}>{report.name}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field></FieldGroup>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>Закрыть</Button>
+        <Button type="submit" disabled={!valid}><Save data-icon="inline-start" />
+          {draft.base.existingId ? "Сохранить изменения" : "Сохранить отчёт"}
+        </Button>
+      </div>
+    </SheetFooter>
   </form>;
 
 }
@@ -581,7 +677,7 @@ function SourceReview({ panel, saved, onSave, onUseCorrection }) {
   </section>;
 }
 
-function ReportPanel({ panel, inline, onClose, builder, onDownload, onExport, returnFocus,
+function ReportPanel({ panel, inline, onClose, builder, onDownload, onExport, onEdit, returnFocus,
   onSelectSource, review, onSaveReview, onUseCorrection, onResume }) {
   const editor = panel.mode === "edit";
   const preview = panel.mode === "preview";
@@ -612,21 +708,25 @@ function ReportPanel({ panel, inline, onClose, builder, onDownload, onExport, re
   const title = editor ? "Собрать отчёт" : preview ? "Просмотр отчёта" : "На чём основан вывод";
   const Title = inline ? "h2" : SheetTitle;
   const Description = inline ? "p" : SheetDescription;
-  const headerDescription = editor ? "Черновик отчёта"
-    : preview ? panel.name : panel.source?.name ?? "Исходная сводка задания";
+  const headerDescription = preview ? panel.name : panel.source?.name ?? "Исходная сводка задания";
   const content = <>
       <SheetHeader>
-        <Title className="pr-10 text-base font-medium">{title}</Title>
-        <Description className="text-sm text-muted-foreground">{headerDescription}</Description>
+        <Title className={editor ? "pr-10 text-xl font-semibold" : "pr-10 text-base font-medium"}>{title}</Title>
+        {!editor && <Description className="text-sm text-muted-foreground">{headerDescription}</Description>}
       </SheetHeader>
       {inline ? <Button ref={closeButton} variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label="Закрыть панель" onClick={onClose}><X /></Button>
         : <SheetClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label="Закрыть панель" />}><X /></SheetClose>}
-      <div ref={scrollRegion} className="min-h-0 flex-1 overflow-auto px-4 pb-4">
-        {editor ? builder : preview ? <div className="flex flex-col gap-4">
+      {editor ? builder : <div ref={scrollRegion} className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+        {preview ? <div className="flex flex-col gap-4">
           {onResume && <Button variant="outline" size="sm" className="w-fit" onClick={onResume}>Вернуться к черновику</Button>}
-          {panel.existingId && <Button variant="outline" size="sm" className="w-fit" onClick={() => onExport(panel.reportId)}>
-            <Download data-icon="inline-start" />Скачать PDF
-          </Button>}
+          {panel.existingId && <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => onExport(panel.reportId)}>
+              <Download data-icon="inline-start" />Скачать PDF
+            </Button>
+            <Button variant="outline" size="sm" onClick={onEdit}>
+              <Pencil data-icon="inline-start" />Редактировать отчёт
+            </Button>
+          </div>}
           {pdfSource && <PdfPreview report={panel.source} />}
           <Answer response={panel} />
           {importedSource && <Button variant="outline" className="w-fit" onClick={() => onDownload(panel.source)}>Скачать исходный файл</Button>}
@@ -654,7 +754,7 @@ function ReportPanel({ panel, inline, onClose, builder, onDownload, onExport, re
           {importedSource && <Button variant="outline" className="w-fit" onClick={() => onDownload(panel.source)}>Скачать исходный файл</Button>}
           {panel.reviewKey && <SourceReview key={panel.key} panel={panel} saved={review} onSave={onSaveReview} onUseCorrection={onUseCorrection} />}
         </div>}
-      </div>
+      </div>}
   </>;
   return inline ? <aside aria-label={title} className="relative m-2 ml-1 flex h-[calc(100%-1rem)] min-w-0 flex-col gap-4 rounded-xl bg-sidebar text-sm text-sidebar-foreground"
     onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) onClose(); }}>
@@ -673,18 +773,24 @@ const clarificationOptions = {
   topic: clarificationTopics.map((label, index) => ({ value: String(index), label })),
 };
 const guideSteps = [
-  { anchor: "catalog", title: "Загрузите или откройте отчёт", text: "Перетащите файл в каталог. Отчёт появится в таблице, а его чат — в боковой панели. Нажмите на название, чтобы открыть чат." },
-  { anchor: "question", title: "Задайте вопрос", text: "Задайте вопрос своими словами об открытом отчёте. Для таблицы можно попросить показать данные или посчитать итоги." },
-  { anchor: "evidence", title: "Проверьте вывод", text: "Под ответом можно открыть исходные строки и расчёт, отметить ошибку и предложить правку." },
-  { anchor: "builder", title: "Соберите результат", text: "Выберите блоки, поправьте текст и сохраните отчёт. В сохранённом отчёте доступна выгрузка PDF." },
+  { anchor: "demo-report", fallback: "catalog", title: "Откройте сводку группы", text: "В первой строке каталога — сводка, которую нужно разобрать. Свой файл можно добавить через «Загрузить отчёт» или перетащить в каталог." },
+  { anchor: "question", title: "Задайте или уточните вопрос", text: "Выберите одно из пяти действий или напишите свой вопрос. После ответа нажмите «Уточнить» и выберите, какую деталь разобрать." },
+  { anchor: "evidence", fallback: "question", title: "Проверьте вывод", text: "Нажмите «На чём основан вывод» под ответом. В панели справа подсвечены строки источника и показан расчёт." },
+  { anchor: "builder", fallback: "question", title: "Сохраните разбор", text: "Нажмите «Собрать отчёт», перетащите блоки из ответа и отредактируйте текст прямо в документе. После сохранения отчёт можно скачать в PDF." },
+];
+const uploadGuideSteps = [
+  { anchor: "catalog", title: "Загрузите отчёт", text: "Перетащите файл в каталог или откройте окно выбора файла. После загрузки нажмите на название отчёта в таблице." },
+  { anchor: "new-chat", title: "Перейдите к анализу", text: "Нажмите «Новый чат» в боковой панели. Там можно выбрать отчёт, прикрепить таблицу или задать вопрос." },
 ];
 
-function WorkspaceGuide({ step, onStep, route }) {
+function WorkspaceGuide({ step, onStep, route, hasDemo }) {
   const [anchor, setAnchor] = useState(null);
-  const item = guideSteps[step];
+  const steps = hasDemo ? guideSteps : uploadGuideSteps;
+  const item = steps[step];
   useEffect(() => {
     if (!item) { setAnchor(null); return; }
-    const target = document.querySelector('[data-guide="' + item.anchor + '"]');
+    const target = document.querySelector('[data-guide="' + item.anchor + '"]')
+      ?? (item.fallback ? document.querySelector('[data-guide="' + item.fallback + '"]') : null);
     target?.scrollIntoView({ block: "nearest" });
     target?.setAttribute("data-guide-active", "");
     setAnchor(target);
@@ -698,21 +804,18 @@ function WorkspaceGuide({ step, onStep, route }) {
         <PopoverTitle>{item.title}</PopoverTitle><PopoverDescription>{item.text}</PopoverDescription>
       </PopoverHeader>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{step + 1} из {guideSteps.length}</span>
+        <span className="text-xs text-muted-foreground">{step + 1} из {steps.length}</span>
         <div className="flex gap-1">
           <Button size="sm" variant="ghost" onClick={() => onStep(null)}>Закрыть</Button>
-          <Button size="sm" onClick={() => onStep(step + 1 === guideSteps.length ? null : step + 1)}>
-            {step + 1 === guideSteps.length ? "Готово" : "Далее"}
+          <Button size="sm" onClick={() => onStep(step + 1 === steps.length ? null : step + 1)}>
+            {step + 1 === steps.length ? "Готово" : "Далее"}
           </Button>
         </div>
       </div>
     </PopoverContent>}
   </Popover>;
 }
-function ChatClarification({ kind, resolved, onChoose }) {
-  const title = kind === "revenue" ? "Чью выручку сравнить за II и III кварталы?" : "Какой показатель вы хотите посмотреть?";
-  if (resolved) return <p className="text-sm text-muted-foreground">{title}</p>;
-  const choices = clarificationOptions[kind];
+function ChatQuestionnaire({ title, choices, onChoose }) {
   return <Questionnaire className="thread-clarification" items={[{ name:"option", required:true, choices }]} onSubmit={event => {
     event.preventDefault();
     const choice = new FormData(event.currentTarget).get("option");
@@ -728,31 +831,41 @@ function ChatClarification({ kind, resolved, onChoose }) {
   </Questionnaire>;
 }
 
-function ChatReply({ response, animate, children, ...answerProps }) {
-  const { data } = response;
-  const editableText = response.editorial?.composition ? "" : data.text;
-  const [characters, setCharacters] = useState(animate ? 0 : editableText.length);
-  useEffect(() => {
-    if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setCharacters(editableText.length);
-      return;
-    }
-    let cursor = 0;
-    const step = Math.max(5, Math.ceil(editableText.length / 30));
-    const timer = setInterval(() => {
-      cursor = Math.min(editableText.length, cursor + step);
-      setCharacters(cursor);
-      if (cursor === editableText.length) clearInterval(timer);
-    }, 35);
-    return () => clearInterval(timer);
-  }, [animate, editableText]);
-  if (animate && characters < editableText.length) {
-    return <div className="thread-answer" aria-busy="true">
-      <h2 className="text-lg font-semibold">{data.title}</h2>
-      <p className="thread-stream text-sm leading-6" aria-hidden="true">{editableText.slice(0, characters)}</p>
-    </div>;
-  }
-  return <><Answer response={response} {...answerProps} />{children}</>;
+function ChatClarification({ kind, resolved, onChoose }) {
+  const title = kind === "revenue" ? "Чью выручку сравнить за II и III кварталы?" : "Какой показатель вы хотите посмотреть?";
+  if (resolved) return <p className="text-sm text-muted-foreground">{title}</p>;
+  return <ChatQuestionnaire title={title} choices={clarificationOptions[kind]} onChoose={onChoose} />;
+}
+
+function ChatFollowUp({ topic, onChoose, quickActions }) {
+  const [mode, setMode] = useState(null);
+  const options = useRef(null);
+  const choices = reportFollowUps[topic];
+  useEffect(() => { options.current?.scrollIntoView({ block: "nearest" }); }, [mode]);
+  return <div className="mt-2 grid gap-2">
+    <p className="text-sm text-muted-foreground">Уточним этот ответ или перейдём к новому вопросу?</p>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Продолжение анализа">
+      <Button variant="secondary" size="sm" aria-expanded={mode === "clarify"} onClick={() => setMode(mode === "clarify" ? null : "clarify")}>Уточнить</Button>
+      <Button variant="outline" size="sm" aria-expanded={mode === "new"} onClick={() => setMode(mode === "new" ? null : "new")}>Новый вопрос</Button>
+    </div>
+    {mode && <div ref={options}>{mode === "clarify"
+      ? <ChatQuestionnaire title={topic === 2 ? "Чью выручку сравнить?" : "Что уточнить в ответе?"}
+          choices={choices} onChoose={value => {
+            const choice = choices.find(item => item.value === value);
+            if (choice) onChoose(choice);
+          }} />
+      : quickActions}</div>}
+  </div>;
+}
+
+function ChatMessage({ animate, align = "start", children }) {
+  const reduceMotion = useReducedMotion();
+  return <Effect asChild fade slide={{ direction: "up", offset: 4 }} initial={animate && !reduceMotion ? "hidden" : false}
+    transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}>
+    <Message align={align} className={align === "start" ? "chat-reply" : undefined}>
+      <MessageContent className={align === "start" ? "gap-3" : "gap-1"}>{children}</MessageContent>
+    </Message>
+  </Effect>;
 }
 
 function ReportPicker({ sections, selected, onToggle, onUpload }) {
@@ -781,7 +894,7 @@ function ReportPicker({ sections, selected, onToggle, onUpload }) {
   </DropdownMenu>;
 }
 
-function ChatComposer({ value, onChange, onSubmit, onAttach, onFiles, onSearch, onVoice, onActivate, focus }) {
+function ChatComposer({ value, onChange, onSubmit, onAttach, onFiles, onSearch, onVoice, focus }) {
   const formRef = useRef(null);
   const textarea = useRef(null);
   const menuTrigger = useRef(null);
@@ -807,7 +920,6 @@ function ChatComposer({ value, onChange, onSubmit, onAttach, onFiles, onSearch, 
       <InputGroupTextarea
         ref={textarea}
         value={value}
-        onFocus={onActivate}
         onPaste={event => {
           if (!event.clipboardData.files.length) return;
           event.preventDefault();
@@ -851,9 +963,8 @@ function ChatComposer({ value, onChange, onSubmit, onAttach, onFiles, onSearch, 
   </motion.form>;
 }
 
-function HomeBackdrop({ theme }) {
+function WorkspaceBackdrop({ theme, mode }) {
   const [animated, setAnimated] = useState(false);
-  const reduceMotion = useReducedMotion();
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     function sync() { setAnimated(!preference.matches && typeof WebGL2RenderingContext !== "undefined"); }
@@ -862,24 +973,11 @@ function HomeBackdrop({ theme }) {
     return () => preference.removeEventListener("change", sync);
   }, []);
 
-  return <motion.div className="home-backdrop" exit={{ opacity: 0 }}
-    transition={{ duration: reduceMotion ? 0 : .24 }} aria-hidden="true">
-    <div className="hero-dots" aria-hidden="true">
-      {animated && <DotGrid dotSize={1.65} gap={16} baseColor={theme === "dark" ? "#3e505f" : "#c4c4c4"}
-        activeColor={theme === "dark" ? "#60a3ff" : "#777777"} proximity={164} strength={0.17}
-        swell={0.6} opacity={0.88} glow={0.12} fade={0} intro={false} clickShock={false} dpr={1.25} />}
-    </div>
-  </motion.div>;
-}
-
-function HomePrompt({ onActivate, onAttach, onFiles, onSearch }) {
-  return <section className="home-hero" aria-labelledby="home-title">
-    <div className="hero-copy">
-      <h1 id="home-title">Задайте вопрос по отчётам</h1>
-      <ChatComposer value="" onChange={onActivate} onSubmit={onActivate} onActivate={() => onActivate()}
-        onAttach={onAttach} onFiles={onFiles} onSearch={onSearch} />
-    </div>
-  </section>;
+  return <div className="workspace-dots" data-backdrop={mode} aria-hidden="true">
+    {animated && <DotGrid dotSize={1.65} gap={16} baseColor={theme === "dark" ? "#34404c" : "#d2d2d2"}
+      activeColor={theme === "dark" ? "#465e73" : "#bdbdbd"} proximity={140} strength={0.12}
+      swell={0.25} opacity={0.72} glow={0.03} fade={0} intro={false} clickShock={false} dpr={1} />}
+  </div>;
 }
 
 function WorkspaceSearch({ open, onOpenChange, reports, chats, reportChatTitles, onSelect, returnFocus }) {
@@ -887,7 +985,7 @@ function WorkspaceSearch({ open, onOpenChange, reports, chats, reportChatTitles,
   const inputRef = useRef(null);
   const term = normalized(query);
   const reportResults = reports.filter(report => normalized(report.name).includes(term))
-    .map(report => ({ id: report.id, title: report.name, type: types[report.type], page: "chat" }));
+    .map(report => ({ id: report.id, title: report.name, type: types[report.type], page: "chat", report: true }));
   const chatResults = [...new Set([...Object.keys(chats), ...Object.keys(reportChatTitles)])].reverse().flatMap(id => {
     const messages = chats[id] ?? [];
     const title = reportChatTitles[id] ?? messages[0]?.text;
@@ -977,15 +1075,15 @@ function SidebarEmptyChats() {
 function SidebarAccount({ isMobile, theme, onThemeChange }) {
   const accountAvatar = <Avatar className="h-8 w-8 rounded-lg">
     <AvatarImage src={profileAvatar} alt="" />
-    <AvatarFallback className="rounded-lg">ФД</AvatarFallback>
+    <AvatarFallback className="rounded-lg">ИА</AvatarFallback>
   </Avatar>;
   return <SidebarFooter>
     <SidebarMenu><SidebarMenuItem>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="group-data-[collapsible=icon]:mx-auto data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground" aria-label="Аккаунт финансового директора" />}>
+        <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="group-data-[collapsible=icon]:mx-auto data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground" aria-label={"Аккаунт — " + profileName} />}>
           {accountAvatar}
           <div className="sidebar-label grid min-w-0 flex-1 text-left text-sm leading-tight">
-            <span className="truncate font-medium">Финансовый директор</span>
+            <span className="truncate font-medium">{profileName}</span>
             <span className="truncate text-xs">m@example.com</span>
           </div>
           <ChevronsUpDown className="sidebar-label ml-auto" />
@@ -995,18 +1093,14 @@ function SidebarAccount({ isMobile, theme, onThemeChange }) {
             <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
               {accountAvatar}
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">Финансовый директор</span>
+                <span className="truncate font-medium">{profileName}</span>
                 <span className="truncate text-xs">m@example.com</span>
               </div>
             </div>
           </DropdownMenuLabel></DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuGroup><DropdownMenuItem><Sparkles /> Перейти на Pro</DropdownMenuItem></DropdownMenuGroup>
-          <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem><BadgeCheck /> Аккаунт</DropdownMenuItem>
-            <DropdownMenuItem><CreditCard /> Оплата</DropdownMenuItem>
-            <DropdownMenuItem><Bell /> Уведомления</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup value={theme} onValueChange={onThemeChange} aria-label="Цветовая тема">
@@ -1059,8 +1153,18 @@ function VectorSidebar({ reports, chats, reportChatTitles, route, onCatalog, onN
       </div>
     </SidebarHeader>
     <SidebarContent className="overscroll-contain">
-      <SidebarGroup><SidebarMenu>
-        <SidebarMenuItem><SidebarMenuButton className={primaryActionClass} tooltip="Новый чат" aria-label="Новый чат" onClick={onNewChat}><Plus /><span className="sidebar-label">Новый чат</span></SidebarMenuButton></SidebarMenuItem>
+      <SidebarGroup><SidebarMenu className="gap-1.5">
+        <SidebarMenuItem>
+          <Tooltip>
+            <TooltipTrigger render={<Button
+              variant="default" size={compact ? "icon" : "default"}
+              className={compact ? "mx-auto flex" : "w-full justify-start"}
+              data-guide="new-chat" aria-label="Новый чат" onClick={onNewChat} />}>
+              <Plus aria-hidden="true" />{!compact && <span className="sidebar-label">Новый чат</span>}
+            </TooltipTrigger>
+            <TooltipContent side="right" align="center" hidden={!compact}>Новый чат</TooltipContent>
+          </Tooltip>
+        </SidebarMenuItem>
         <SidebarMenuItem><SidebarMenuButton className={primaryActionClass} tooltip="Поиск" aria-label="Поиск по чатам и отчётам" aria-haspopup="dialog" onClick={event => onSearch(event.currentTarget)}><Search /><span className="sidebar-label">Поиск</span></SidebarMenuButton></SidebarMenuItem>
         <SidebarMenuItem><SidebarMenuButton className={primaryActionClass} tooltip="Все отчёты" aria-label="Все отчёты" onClick={onCatalog} isActive={route.page === "catalog"}><LayoutGrid /><span className="sidebar-label">Все отчёты</span></SidebarMenuButton></SidebarMenuItem>
       </SidebarMenu></SidebarGroup>
@@ -1088,6 +1192,7 @@ function VectorSidebar({ reports, chats, reportChatTitles, route, onCatalog, onN
 function App() {
   const [workspace, update] = useState(readWorkspace);
   const reports = workspace.reports ?? starter;
+  const hasDemo = reports.some(report => report.id === demoReport.id);
   const folders = workspace.folders ?? groups;
   const chats = workspace.chats ?? {};
   const reportChatTitles = workspace.reportChatTitles ?? {};
@@ -1104,14 +1209,14 @@ function App() {
   const [narrowWorkspace, setNarrowWorkspace] = useState(() => window.matchMedia("(max-width: 1440px)").matches);
   const [splitWorkspace, setSplitWorkspace] = useState(() => window.matchMedia("(min-width: 900px)").matches);
   const panelTrigger = useRef(null);
-  const panelSize = useRef("36%");
+  const panelSize = useRef("42%");
   const reportContextTrigger = useRef(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchTrigger = useRef(null);
   const noticeId = useRef(null);
   const [draft, setDraft] = useState("");
   const [photo, setPhoto] = useState(null);
-  const [streamId, setStreamId] = useState(null);
+  const [animatedMessageId, setAnimatedMessageId] = useState(null);
   const [readingId, setReadingId] = useState(null);
   const speech = useRef(null);
   const [dropTarget, setDropTarget] = useState(false);
@@ -1128,9 +1233,10 @@ function App() {
     return null;
   }
   const currentReport = getReport(route.id);
-  const messages = route.page === "chat" ? chats[route.id] ?? [] : [];
+  const history = route.page === "chat" ? chats[route.id] ?? [] : [];
+  const messages = route.historyStart ? history.slice(route.historyStart) : history;
   const chosenIds = workspace.chatContexts?.[route.id];
-  const selectedIds = chosenIds ?? (currentReport ? [currentReport.id] : []);
+  const selectedIds = reportContextIds(currentReport, chosenIds);
   const selectedReports = selectedIds.map(getReport).filter(Boolean);
 
   useEffect(() => {
@@ -1170,17 +1276,18 @@ function App() {
       timeout: 8000,
       actionProps: notice.id ? {
         children: notice.actionLabel ?? "Открыть отчёт",
-        onClick: () => navigate(notice.page, notice.id),
+        onClick: () => getReport(notice.id) ? openReport(notice.id) : navigate(notice.page, notice.id),
       } : undefined,
     }) : null;
   }
-  function navigate(page, id, focusComposer = false) {
+  function navigate(page, id, focusComposer = false, historyStart = 0) {
     stopReading();
-    setRoute({ page, id, focusComposer });
-    setDraft(""); setStreamId(null); setPanel(null); setReportDraft(null); setNotice(null); window.scrollTo(0, 0);
+    setRoute({ page, id, focusComposer, historyStart });
+    setDraft(""); setAnimatedMessageId(null); setPanel(null); setReportDraft(null); setNotice(null); window.scrollTo(0, 0);
   }
   function catalog() { setQuery(""); navigate("catalog"); }
-  function newChat() { navigate("chat", "chat-" + idFor()); }
+  function newChat() { navigate("chat", "chat-" + idFor(), true); }
+  function openReport(id) { navigate("chat", id, false, chats[id]?.length ?? 0); }
   function openSearch(trigger) { searchTrigger.current = trigger; setSearchOpen(true); }
   function browseFiles(folder = null, chatId, reportOnly = !chatId) {
     fileTarget.current = { folder, chatId, reportOnly };
@@ -1192,6 +1299,7 @@ function App() {
   function toggleReportContext(report) {
     const id = report.id;
     const entry = attachmentEntry([report]);
+    if (!selectedIds.includes(id)) setAnimatedMessageId(entry.id);
     patch(previous => {
       const current = previous.chatContexts?.[route.id] ?? (currentReport ? [currentReport.id] : []);
       const alreadySelected = current.includes(id);
@@ -1235,6 +1343,7 @@ function App() {
     const newChatTitles = Object.fromEntries(additions.map(report => [report.id, report.name]));
     if (chatId) {
       const entry = attachmentEntry([...additions, ...photos]);
+      if (chatId === route.id) setAnimatedMessageId(entry.id);
       patch(previous => {
         const ids = previous.chatContexts?.[chatId] ?? (getReport(chatId) ? [chatId] : []);
         return {
@@ -1263,21 +1372,29 @@ function App() {
     link.href = url; link.download = report.filename; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 15000);
   }
-  function recordQuestion(chatId, value, answer, scope) {
+  function recordQuestion(chatId, value, answer, scope, followUp) {
     const text = value.trim();
     if (!text) return;
     const report = getReport(chatId);
     const chosen = workspace.chatContexts?.[chatId];
-    const contextIds = chosen ?? (report ? [report.id] : []);
+    const contextIds = reportContextIds(report, chosen);
     const context = contextIds.map(getReport).filter(Boolean);
+    const scenarioContext = context.find(item => item.id === demoReport.id);
     const now = Date.now();
     const entry = { id: idFor(), text, contextIds, askedAt: now, answeredAt: now };
-    const previous = chats[chatId]?.at(-1);
-    const resolvesRevenue = previous?.clarification === "revenue" && /групп|торг/i.test(text);
+    const previous = chatId === route.id ? messages.at(-1) : chats[chatId]?.at(-1);
+    const detectedTopic = dominantQuestion(text);
+    const asksTradeRevenue = detectedTopic === 2 && /вектор[-–\s]+торг/i.test(text) && !/групп/i.test(text);
+    const previousTopic = previous?.clarification === "revenue" ? 2 : previous?.answer;
+    const typedChoice = answer === undefined && (detectedTopic === undefined || detectedTopic === previousTopic)
+      ? reportFollowUps[previousTopic]?.find(choice => choice.pattern.test(text))
+      : undefined;
+    const resolvesRevenue = answer === undefined && previous?.clarification === "revenue"
+      && (detectedTopic === undefined || detectedTopic === 2) && /групп|торг/i.test(text);
     const fileIds = [...new Set(context.map(item => item.type === "imported" ? item.id : item.fileReportId).filter(Boolean))];
     const wantsSummary = /сводк|кратко.*отч[её]т/i.test(text);
-    const topic = scope || resolvesRevenue || (/^(только|по).*торг/i.test(text) && previous?.answer === 2)
-      ? 2 : answer ?? dominantQuestion(text);
+    const revenueContinuation = scope === "trade" || resolvesRevenue || (/^(только|по).*торг/i.test(text) && previous?.answer === 2);
+    const topic = typedChoice ? previousTopic : answer ?? (revenueContinuation ? 2 : detectedTopic);
     const candidates = context.filter(item => item.answer === topic && item.answer !== undefined);
     const fileOnly = fileIds.length && context.every(item => item.type === "imported" || item.fileReportId);
     const fileQuestion = /строк|столбц|покажи.*данн|сумм.*файл|итоги/i.test(text);
@@ -1291,34 +1408,33 @@ function App() {
       entry.fileReportIds = fileIds;
     } else if (fileOnly) {
       entry.fileContextOnly = true;
-    } else if (reports.length === 0 || (chosen?.length && !candidates.length)) {
+    } else if (reports.length === 0 || (context.length && !candidates.length && !scenarioContext)) {
       entry.noContextMatch = true;
     } else {
       entry.answer = topic;
-      const trade = scope === "trade" || /^(только|по).*торг/i.test(text) || (resolvesRevenue && /торг/i.test(text))
+      entry.followUp = followUp ?? typedChoice?.value;
+      const trade = entry.followUp === "group" ? false : scope === "trade" || typedChoice?.scope === "trade"
+        || asksTradeRevenue || /^(только|по).*торг/i.test(text) || (resolvesRevenue && /торг/i.test(text))
         || (candidates.length > 0 && candidates.every(item => item.scope === "trade"));
       if (entry.answer === 2 && trade) entry.scope = "trade";
       const source = candidates.find(item => (item.scope === "trade") === (entry.scope === "trade"))
-        ?? (context.length === 1 && context[0].answer === entry.answer ? context[0] : undefined);
+        ?? scenarioContext ?? (context.length === 1 && context[0].answer === entry.answer ? context[0] : undefined);
       entry.analysisReportId = source?.id;
-      if (answer === undefined && entry.answer === 2 && !entry.scope && !/групп|торг/i.test(text)) {
+      if (answer === undefined && entry.answer === 2 && !entry.followUp && !entry.scope && !/групп|торг/i.test(text)) {
         entry.clarification = "revenue";
         delete entry.answer;
       }
     }
-    setStreamId(entry.id);
+    setAnimatedMessageId(entry.id);
     patch(previous => ({ chats: { ...previous.chats, [chatId]: [...(previous.chats?.[chatId] ?? []), entry] } }));
   }
-  function ask(value, answer, scope) {
-    recordQuestion(route.id, value, answer, scope);
+  function ask(value, answer, scope, followUp) {
+    recordQuestion(route.id, value, answer, scope, followUp);
     setDraft("");
   }
-  function openChatFromHome(value = "", files) {
-    const id = "chat-" + idFor();
-    navigate("chat", id, true);
-    setDraft(value);
-    if (files) void importFiles(files, null, id);
-    return id;
+  function askFromHighlight(topic) {
+    navigate("chat", demoReport.id, true);
+    recordQuestion(demoReport.id, questions[topic], topic);
   }
   function deleteChat() {
     const { id } = modal;
@@ -1363,9 +1479,10 @@ function App() {
       reportId: report.id,
       timestamp: report.savedAt,
       source: getReport(sourceReportId(source)) ?? source,
-      data: report.type === "imported" || report.fileReportId ? importAnswer(source, report.fileMode ?? "preview") : answerData(report.answer, report.scope),
+      data: report.type === "imported" || report.fileReportId ? importAnswer(source, report.fileMode ?? "preview") : answerData(report.answer, report.scope, report.followUp),
       answer: report.answer,
       scope: report.scope,
+      followUp: report.followUp,
       fileReportId: report.type === "imported" || report.fileReportId ? source.id : undefined,
       fileMode: report.fileMode,
       editorial: report.editorial,
@@ -1397,8 +1514,8 @@ function App() {
     const analysisReport = getReport(entry.analysisReportId);
     const source = getReport(sourceReportId(analysisReport)) ?? analysisReport;
     return [{
-      key, source, answer: entry.answer, scope: entry.scope,
-      data: answerData(entry.answer, entry.scope),
+      key, source, answer: entry.answer, scope: entry.scope, followUp: entry.followUp,
+      data: answerData(entry.answer, entry.scope, entry.followUp),
       name: entry.scope === "trade" ? "Выручка Вектор-Торг" : reportNames[entry.answer],
     }];
   }
@@ -1407,11 +1524,8 @@ function App() {
     setPanel({ ...response, mode, entry });
   }
   function changeGuideStep(step) {
-    if (step === 0 && route.page !== "catalog") catalog();
-    if (step === 1 && route.page === "catalog") {
-      const sample = getReport("revenue") ?? reports[0];
-      if (sample) navigate("chat", sample.id);
-    }
+    if (step === 0) catalog();
+    if (step === 1 && hasDemo && route.id !== demoReport.id) navigate("chat", demoReport.id);
     setTourStep(step);
   }
   function openReportBuilder(trigger, response, block, entry) {
@@ -1462,7 +1576,7 @@ function App() {
       id, name, type: "saved", group: null,
       sourceReportId: sourceId,
       period: [1, 2].includes(response.answer) ? "II–III кварталы 2026" : response.fileReportId ? response.source?.period ?? "—" : period,
-      answer: response.answer, scope: response.scope, question: response.entry?.text,
+      answer: response.answer, scope: response.scope, followUp: response.followUp, question: response.entry?.text,
       fileReportId: response.fileReportId, fileMode: response.fileMode, editorial, savedAt: Date.now(),
     }, ...items]);
     closeReportPanel();
@@ -1551,41 +1665,26 @@ function App() {
     const source = getReport(origin.sourceId);
     const file = getReportSource(origin.fileReportId);
     const sourceData = file ? importAnswer(file, origin.fileMode ?? "preview")
-      : origin.answer !== undefined ? answerData(origin.answer, origin.scope) : null;
+      : origin.answer !== undefined ? answerData(origin.answer, origin.scope, origin.followUp) : null;
     return sourceData && {
       ...origin, key, kind, data: sourceData, source: file ?? source, edited: block.edited, block,
     };
   }
   function replyToolbar(responses, entry, entryId, canAssemble = true) {
     const response = responses[0];
-    const key = entryId ?? response.key;
     const blocks = responses.flatMap(responseBlocks);
     const text = blocks.map(blockText).filter(Boolean).join("\n\n");
     const sourceGroups = new Map();
     for (const source of blocks.map(blockSource).filter(Boolean)) {
-      const id = JSON.stringify([source.source?.id, source.answer, source.scope, source.fileMode]);
+      const id = JSON.stringify([source.source?.id, source.answer, source.scope, source.followUp, source.fileMode]);
       if (!sourceGroups.has(id) || source.edited) sourceGroups.set(id, source);
     }
     const sources = [...sourceGroups.values()];
-    const ratingKey = entry ? response.key : response.reportId;
-    function rate(value) {
-      if (entry) {
-        rateReply(entryId, ratingKey, value);
-        return;
-      }
-      patch(previous => {
-        const reportRatings = { ...previous.reportRatings };
-        if (reportRatings[ratingKey] === value) delete reportRatings[ratingKey];
-        else reportRatings[ratingKey] = value;
-        return { reportRatings };
-      });
-    }
-    const rating = entry ? entry.ratings?.[ratingKey] : workspace.reportRatings?.[ratingKey];
-    return <ReplyToolbar timestamp={entry?.answeredAt ?? response.timestamp} rating={rating} reading={readingId === key}
+    return <ReplyToolbar timestamp={entry.answeredAt ?? response.timestamp} rating={entry.ratings?.[response.key]} reading={readingId === entryId}
       onCopy={() => copyChatText(text)}
-      onRate={rate} onSpeak={() => readReply(key, text)}
+      onRate={value => rateReply(entryId, response.key, value)} onSpeak={() => readReply(entryId, text)}
       onSources={sources.length ? event => showReportPanel(event.currentTarget, "sources", {
-        ...sources[0], sources, reviewKey: key, response,
+        ...sources[0], sources, reviewKey: entryId, response,
       }, entry) : undefined}
       onEdit={canAssemble ? event => openReportBuilder(event.currentTarget, response, undefined, entry) : undefined}
       editLabel={response.existingId ? "Редактировать отчёт" : "В отчёт"} />;
@@ -1602,7 +1701,7 @@ function App() {
   function reportMenu(report) {
     return [
       [
-        ["Открыть отчёт", FileText, () => navigate("chat", report.id)],
+        ["Открыть отчёт", FileText, () => openReport(report.id)],
       ],
       [
         ["Удалить отчёт", Trash2, () => setModal({ kind: "deleteReport", ids: [report.id], name: report.name }), "destructive"],
@@ -1634,19 +1733,20 @@ function App() {
   }
   const batchDelete = modal?.kind === "deleteReport" && modal.ids.length > 1;
   const modalTitles = { renameChat: "Переименовать чат", deleteChat: "Удалить чат?", deleteReport: batchDelete ? "Удалить выбранные отчёты?" : "Удалить отчёт?" };
-  const imported = currentReport?.type === "imported";
-  const detail = route.page === "chat" && currentReport ? reportResponse(currentReport) : null;
+  const shownNotes = new Set();
   const chatEntries = messages.map((entry, index) => {
     const id = entry.id || route.id + ":" + index;
-    return { entry, id, responses: entryResponses(entry, id) };
+    const responses = entryResponses(entry, id).map(response => {
+      if (!response.data.note || response.editorial?.composition) return response;
+      if (shownNotes.has(response.data.note)) return { ...response, data: { ...response.data, note: undefined } };
+      shownNotes.add(response.data.note);
+      return response;
+    });
+    return { entry, id, responses };
   });
-  const reportResponses = [...(detail ? [detail] : []),
-    ...chatEntries.flatMap(({ entry, responses }) => responses.map(response => ({ ...response, entry })))];
-  const candidates = reportResponses.flatMap(response => responseBlocks(response).map(block => ({
-    ...block, label: response.entry?.summaryReportIds ? response.name
-      : response.entry?.text ?? response.name,
-  })));
-  const builderBase = detail ?? reportResponses.at(-1);
+  const reportResponses = chatEntries.flatMap(({ entry, responses }) => responses.map(response => ({ ...response, entry })));
+  const candidates = reportResponses.flatMap(responseBlocks);
+  const builderBase = reportResponses.at(-1);
   const assembling = panel?.mode === "edit";
   const inlinePanel = Boolean(panel && splitWorkspace);
   const parentsById = new Map(reports.map(report => [report.id, report]));
@@ -1658,8 +1758,9 @@ function App() {
     builder={assembling && reportDraft && <ReportBuilder draft={reportDraft} candidates={candidates}
       parents={reports.filter(report => !isReportDescendant(report, reportDraft.base.existingId, parentsById))}
       savedReports={recentSaved} onPreview={(trigger, report) => showReportPanel(trigger, "preview", reportResponse(report))}
-      onChange={updateReportDraft} onAdd={addReportBlock} onSave={saveReportDraft} />} onDownload={download}
+      onChange={updateReportDraft} onAdd={addReportBlock} onSave={saveReportDraft} onClose={closeReportPanel} />} onDownload={download}
     onExport={id => void exportReport(getReport(id))}
+    onEdit={event => openReportBuilder(event.currentTarget, panel)}
     onResume={reportDraft ? event => openReportBuilder(event.currentTarget, reportDraft.base) : undefined}
     onSelectSource={id => setPanel(current => {
       const source = current.sources.find(item => item.key === id);
@@ -1670,20 +1771,26 @@ function App() {
     }}
     onUseCorrection={(trigger, block) => openReportBuilder(trigger, { ...panel.response, existingId: undefined }, block, panel.entry)} />;
   const extraContext = selectedReports.filter(report => report.id !== currentReport?.id);
-  const pickerRows = route.page === "catalog" ? [] : reportRows(reports, reports, true, new Set(), false);
+  const showPicker = route.page === "chat" && !currentReport;
+  const pickerRows = showPicker ? reportRows(reports, reports, true, new Set(), false) : [];
   const pickerSections = [...folders, { id: null, name: "Без раздела" }]
     .map(section => ({ ...section, rows: pickerRows.filter(({ report }) => (reportGroup(report) ?? null) === section.id) }))
     .filter(section => section.rows.length);
-  const picker = <ReportPicker sections={pickerSections} selected={selectedIds} onToggle={toggleReportContext}
-    onUpload={() => browseFiles(reportGroup(currentReport), route.id, true)} />;
-  const tableActions = <div className="flex flex-wrap gap-2">
-    <Button variant="secondary" size="sm" onClick={() => ask("Покажи данные отчёта")}>Показать данные</Button>
-    <Button variant="secondary" size="sm" onClick={() => ask("Посчитай итоги по числовым столбцам")}>Посчитать итоги</Button>
-  </div>;
+  const picker = showPicker && <ReportPicker sections={pickerSections} selected={selectedIds} onToggle={toggleReportContext}
+    onUpload={() => browseFiles(null, route.id, true)} />;
+  const fileActions = selectedReports.some(report => (getReportSource(report.fileReportId) ?? report).sample);
+  const allTopics = selectedReports.length === 0 || selectedReports.some(report => report.id === demoReport.id);
+  const actionClass = "h-auto min-h-8 rounded-full rounded-bl-sm py-1 text-left whitespace-normal";
+  const tableActions = fileActions && <>
+    <Button variant="secondary" size="sm" className={actionClass} onClick={() => ask("Покажи данные отчёта")}>Показать данные</Button>
+    <Button variant="secondary" size="sm" className={actionClass} onClick={() => ask("Посчитай итоги по числовым столбцам")}>Посчитать итоги</Button>
+  </>;
   const quickActions = <div className="flex flex-wrap gap-2" role="group" aria-label="Действия по отчёту">
-    {analysisActions.map((label, answer) => <Button key={label} variant="secondary" size="sm"
-      className="h-auto min-h-8 rounded-full rounded-bl-sm py-1 text-left whitespace-normal"
-      onClick={() => ask(label, answer)}>{label}</Button>)}
+    {analysisActions.map((label, answer) => (allTopics || selectedReports.some(report => report.answer === answer && !report.fileReportId)) &&
+      <Button key={label} variant="secondary" size="sm" className={actionClass} onClick={() => ask(label, answer)}>{label}</Button>)}
+    {tableActions}
+    {selectedReports.some(report => report.type !== "imported" && report.id !== demoReport.id) && <Button variant="secondary" size="sm" className={actionClass}
+      onClick={() => ask("Покажи сводку по выбранным отчётам")}>Показать сводку</Button>}
   </div>;
   const composer = <div className="chat-column chat-dock">
     <ChatComposer value={draft} onChange={setDraft} focus={route.focusComposer}
@@ -1693,15 +1800,15 @@ function App() {
 
   return <LayoutGroup><SidebarProvider className="relative isolate bg-background" style={{ "--sidebar-width": "15.25rem", "--sidebar-width-icon": "4rem" }}
     open={sidebarOpen && !(panel && narrowWorkspace)} onOpenChange={setSidebarOpen}>
+    <WorkspaceBackdrop theme={theme} mode={route.page} />
     <VectorSidebar reports={reports} chats={chats} reportChatTitles={reportChatTitles} route={route} onCatalog={catalog} onNewChat={newChat}
       onChat={id => navigate("chat", id)}
       onSearch={openSearch} onDelete={(id, name) => setModal({ kind: "deleteChat", id, name })}
       onRename={(id, name) => setModal({ kind: "renameChat", id, name })}
       theme={theme} onThemeChange={value => patch({ theme: value })} />
-    <AnimatePresence>{route.page === "catalog" && <HomeBackdrop key="home-backdrop" theme={theme} />}</AnimatePresence>
     <ResizablePanelGroup orientation="horizontal" className="relative min-w-0 flex-1">
     <ResizablePanel id="workspace-main" minSize={inlinePanel ? "360px" : undefined}>
-    <SidebarInset className={"workspace-frame min-w-0 overflow-hidden bg-transparent " + (route.page !== "catalog" ? "chat-workspace" : "")}>
+    <SidebarInset className={"workspace-frame isolate min-w-0 overflow-hidden bg-transparent " + (route.page !== "catalog" ? "chat-workspace" : "")}>
       <header className={"workspace-header flex h-12 shrink-0 items-center gap-2 px-4 md:h-[5.5rem] lg:px-6 " + (route.page === "catalog" ? "home-header" : "")}>
         <SidebarTrigger className="md:hidden" aria-label="Открыть боковую панель" />
         {route.page !== "catalog" && <>
@@ -1750,10 +1857,15 @@ function App() {
         const { folder, chatId, reportOnly } = fileTarget.current;
         if (files.length) void importFiles(files, folder, chatId, reportOnly);
       }} />
-      {route.page === "catalog" && <div>
-        <HomePrompt onActivate={openChatFromHome} onAttach={() => browseFiles(null, openChatFromHome())}
-          onFiles={files => openChatFromHome("", files)} onSearch={openSearch} />
-        <section className="report-library" data-report-library data-drag-over={dropTarget || undefined} aria-labelledby="library-title"
+      {route.page === "catalog" && <div className="report-library flex flex-col gap-10 md:gap-12">
+        <div className="grid gap-4">
+          <ProjectDetails author={profileName} />
+          <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Быстрые действия">
+            <CatalogActionCard icon={Bot} title="Чат с AI-аналитиком" description="Задать вопрос по отчётам" onClick={newChat} />
+            <CatalogActionCard icon={FileUp} title="Загрузить отчёт" description="Выбрать файл для каталога" onClick={() => browseFiles()} />
+          </div>
+        </div>
+        <section data-report-library data-drag-over={dropTarget || undefined} aria-labelledby="library-title"
           onDragOver={event => {
             if (event.dataTransfer.types.includes("Files")) {
               event.preventDefault();
@@ -1771,28 +1883,25 @@ function App() {
             }
           }}>
           <div className="library-heading flex flex-wrap items-center justify-between gap-3">
-            <h2 id="library-title" data-guide="catalog">Отчёты</h2>
-          </div>
-          {reports.length > 0 && <>
-            <div className="library-toolbar flex flex-wrap items-center justify-between gap-3">
-              <InputGroup className="w-44 sm:w-56">
+            <h1 id="library-title" className="catalog-section-title" data-guide="catalog">Отчёты</h1>
+            {reports.length > 0 && <InputGroup className="w-64 max-w-full sm:w-72">
                 <InputGroupInput className="h-full appearance-none py-0 leading-5" type="search" aria-label="Поиск по отчётам" placeholder="Поиск по отчётам" value={query}
                   onChange={event => {
                     setQuery(event.target.value);
                     setSelectedReportIds(new Set());
                   }} />
                 <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-              </InputGroup>
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedTableReports.length > 0 && <Button variant="destructive" size="sm" onClick={() => setModal({
-                  kind: "deleteReport",
-                  ids: selectedTableReports.map(({ report }) => report.id),
-                  name: selectedTableReports[0].report.name,
-                })}><Trash2 data-icon="inline-start" />Удалить выбранные ({selectedTableReports.length})</Button>}
-                <Button variant="outline" size="sm" onClick={() => browseFiles()}><Plus data-icon="inline-start" />Добавить отчёт</Button>
-              </div>
-            </div>
-            {tableReports.length > 0 ? <div className="library-table overflow-hidden rounded-lg border"><Table>
+            </InputGroup>}
+          </div>
+          {reports.length > 0 && <>
+            {selectedTableReports.length > 0 && <div className="library-toolbar flex justify-end">
+              <Button variant="destructive" size="sm" onClick={() => setModal({
+                kind: "deleteReport",
+                ids: selectedTableReports.map(({ report }) => report.id),
+                name: selectedTableReports[0].report.name,
+              })}><Trash2 data-icon="inline-start" />Удалить выбранные ({selectedTableReports.length})</Button>
+            </div>}
+            {tableReports.length > 0 ? <div className="overflow-hidden rounded-lg border bg-card"><Table>
               <TableHeader className="bg-muted/45"><TableRow>
                 <TableHead className="w-9 pl-3">
                   <Checkbox aria-label="Выбрать все показанные отчёты" checked={allReportsSelected}
@@ -1811,7 +1920,7 @@ function App() {
                   const { report } = row;
                   return <CatalogReportRow key={report.id} row={row} searching={searching}
                     selected={selectedReportIds.has(report.id)} onSelect={checked => selectReport(report.id, checked)}
-                    onToggle={() => toggleReportChildren(report.id)} onOpen={() => navigate("chat", report.id)}
+                    onToggle={() => toggleReportChildren(report.id)} onOpen={() => openReport(report.id)}
                     menu={reportMenu(report)} />;
                 })}
               </AnimatePresence></TableBody>
@@ -1819,53 +1928,67 @@ function App() {
               <EmptyHeader><EmptyDescription>По этому запросу ничего не найдено.</EmptyDescription></EmptyHeader>
             </Empty>}
           </>}
-          {reports.length === 0 && <Empty className="min-h-44 border">
-            <EmptyHeader><EmptyDescription>Перетащите отчёт сюда, чтобы начать работу.</EmptyDescription></EmptyHeader>
-            <Button variant="outline" size="sm" onClick={() => browseFiles()}><FileUp data-icon="inline-start" />Выбрать файл</Button>
+          {reports.length === 0 && <Empty className="relative min-h-44 border">
+            <Button variant="ghost" className="absolute inset-0 size-full rounded-xl" aria-label="Выбрать файл" onClick={() => browseFiles()} />
+            <EmptyHeader className="pointer-events-none relative">
+              <EmptyDescription>Перетащите отчёт сюда или нажмите, чтобы выбрать файл.</EmptyDescription>
+            </EmptyHeader>
           </Empty>}
         </section>
+        {hasDemo && <section className="grid gap-3" aria-labelledby="quarter-highlights-title">
+          <h2 id="quarter-highlights-title" className="catalog-section-title">Что требует внимания</h2>
+          <div className="grid gap-3 lg:grid-cols-3">
+            {quarterHighlights.map(({ topic, title, value, detail, chart, action }) => <Card key={topic} size="sm">
+              <CardHeader>
+                <CardTitle><h3>{title}</h3></CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-1 flex-col gap-2">
+                <p className="text-2xl leading-tight font-semibold tracking-tight proportional-nums">{value}</p>
+                <QuarterHighlightChart {...chart} />
+                <CardDescription>{detail}</CardDescription>
+              </CardContent>
+              <CardFooter>
+                <Button variant="ghost" size="sm" onClick={() => askFromHighlight(topic)}>
+                  {action}<ChevronRight data-icon="inline-end" />
+                </Button>
+              </CardFooter>
+            </Card>)}
+          </div>
+        </section>}
       </div>}
       {route.page === "chat" && <section className="chat-stage" aria-label={currentReport ? "Чат по отчёту «" + currentReport.name + "»" : "Чат с AI-аналитиком"}>
         <MessageScrollerProvider key={route.id} autoScroll>
           <MessageScroller className="chat-thread">
             <MessageScrollerViewport className="chat-viewport">
               <MessageScrollerContent className="chat-column gap-0 pt-3 pb-3" aria-live="polite">
-                {!detail && <MessageScrollerItem messageId="welcome" className="chat-intro">
-                  <Message className="justify-start"><MessageContent className="gap-2">
-                    <div className="text-sm leading-6">
-                      <p className="font-medium">Здравствуйте! Чем могу помочь?</p>
-                      <p>Я помогу сравнить показатели, найти отклонения и разобраться в отчётах.</p>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label="Быстрые действия">
-                      {picker}
+                <MessageScrollerItem messageId="welcome" className="chat-intro">
+                  <ChatMessage animate={!messages.length}>
+                    <Bubble variant="ghost"><BubbleContent>
+                      <p className="font-medium">Здравствуйте! {currentReport ? "Что разберём в этом отчёте?" : "Чем могу помочь?"}</p>
+                      <p>{currentReport ? <><strong className="font-medium">{currentReport.name}.</strong> Выберите действие или задайте свой вопрос.</>
+                        : "Выберите отчёт или задайте вопрос о показателях."}</p>
+                    </BubbleContent></Bubble>
+                    <div className="grid gap-2">
                       {messages.length === 0 && quickActions}
-                    </div>
-                  </MessageContent></Message>
-                </MessageScrollerItem>}
-                {detail && <MessageScrollerItem messageId={detail.key}>
-                  <div className="chat-reply grid gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div><h1 className="text-2xl font-semibold">{currentReport.name}</h1>
-                        <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><ReportBadge type={currentReport.type} />{currentReport.period}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {currentReport && messages.length === 0 && <Button variant="outline" size="sm" className={actionClass}
+                          onClick={event => showReportPanel(event.currentTarget, "preview", reportResponse(currentReport))}>
+                          <FileText data-icon="inline-start" />Посмотреть отчёт
+                        </Button>}
+                        {picker}
+                        {route.historyStart > 0 && <Button variant="ghost" size="sm" onClick={() => setRoute(current => ({ ...current, historyStart: 0 }))}>
+                          Показать историю
+                        </Button>}
                       </div>
-                      {imported && <Button variant="outline" size="sm" onClick={() => download(currentReport)}>Скачать файл</Button>}
-                      {currentReport.type === "saved" && <Button variant="outline" size="sm" onClick={() => void exportReport(currentReport)}>
-                        <Download data-icon="inline-start" />Скачать PDF
-                      </Button>}
                     </div>
-                    <Answer response={detail} draggable={assembling} />
-                    {replyToolbar([detail], null, null)}
-                    {messages.length === 0 && <div className="flex flex-col items-start gap-2">
-                      {picker}{imported ? currentReport.sample && tableActions : quickActions}
-                    </div>}
-                  </div>
-                </MessageScrollerItem>}
+                  </ChatMessage>
+                </MessageScrollerItem>
                 {chatEntries.map(({ entry, id, responses }, index) => {
                   if (entry.attachmentIds?.length) {
                     const attachments = entry.attachmentIds.map(id => getReport(id) ?? workspace.chatFiles?.[id]).filter(Boolean);
                     return <React.Fragment key={id}>
                       <MessageScrollerItem className="chat-question" messageId={id + ":files"} scrollAnchor>
-                        <Message align="end"><MessageContent className="gap-1">
+                        <ChatMessage align="end" animate={animatedMessageId === entry.id}>
                           <MessageHeader className="gap-2 px-0">
                             <span className="chat-question-time"><AnswerTime timestamp={entry.askedAt} /></span>Вы
                           </MessageHeader>
@@ -1876,19 +1999,21 @@ function App() {
                               onDownload={() => void download(file)} />)}
                             {attachments.length < entry.attachmentIds.length && <Badge variant="outline">Отчёт удалён</Badge>}
                           </AttachmentGroup>
-                        </MessageContent></Message>
+                        </ChatMessage>
                       </MessageScrollerItem>
                       {attachments.length > 0 && <MessageScrollerItem messageId={id + ":next"}>
-                        <Message><MessageContent className="gap-2">
+                        <ChatMessage animate={animatedMessageId === entry.id}>
                           <p>{attachments.some(file => !file.imageType)
                             ? "Отчёт добавлен. Что хотите с ним сделать?"
                             : "Фото добавлено в чат. Для расчётов выберите или загрузите отчёт."}</p>
                           {index === messages.length - 1 && <div className="flex flex-col items-start gap-2">{quickActions}{picker}</div>}
-                        </MessageContent></Message>
+                        </ChatMessage>
                       </MessageScrollerItem>}
                     </React.Fragment>;
                   }
                   const clarification = entry.clarification;
+                  const questionReports = (entry.contextIds ?? []).map(getReport).filter(Boolean);
+                  const showContext = questionReports.length > 1 || (questionReports.length === 1 && questionReports[0].id !== currentReport?.id);
                   const fallbackText = entry.fileContextOnly
                     ? "Для этого действия в прикреплённом файле не определены нужные показатели. Для CSV, TSV и табличного TXT можно посмотреть строки или суммы числовых столбцов."
                     : entry.noContextMatch
@@ -1896,37 +2021,47 @@ function App() {
                     : "Попробуйте спросить о выручке, налогах, пенях или контрагентах из отчётов.";
                   return <React.Fragment key={id}>
                     <MessageScrollerItem className="chat-question" messageId={id + ":question"} scrollAnchor>
-                      <Effect asChild fade slide={{ direction: "up", offset: 6 }} initial={streamId === entry.id ? "hidden" : false}
-                        transition={{ duration: 0.2, ease: "easeOut" }}>
-                        <Message align="end"><MessageContent className="gap-1">
+                        <ChatMessage align="end" animate={animatedMessageId === entry.id}>
                           <MessageHeader className="gap-2 px-0">
                             <span className="chat-question-time"><AnswerTime timestamp={entry.askedAt} /></span>Вы
                           </MessageHeader>
                           <Bubble align="end" variant="secondary"><BubbleContent className="rounded-br-sm">{entry.text}</BubbleContent></Bubble>
-                        </MessageContent></Message>
-                      </Effect>
-                      {entry.contextIds?.length > 0 && <div className="mt-1 flex flex-wrap justify-end gap-1">
-                        {entry.contextIds.map(getReport).filter(Boolean).map(report => <Badge key={report.id} variant="secondary" className="rounded-br-sm">{report.name}</Badge>)}
+                        </ChatMessage>
+                      {showContext && <div className="mt-1 flex justify-end">
+                        <Popover>
+                          <PopoverTrigger render={<Button type="button" variant="ghost" size="xs" className="text-muted-foreground" />}>
+                            Контекст ({questionReports.length})<ChevronDown />
+                          </PopoverTrigger>
+                          <PopoverContent align="end">
+                            <PopoverTitle>Выбраны для этого вопроса</PopoverTitle>
+                            <ul className="grid gap-1">
+                              {questionReports.map(report => <li key={report.id}>{report.name}</li>)}
+                            </ul>
+                          </PopoverContent>
+                        </Popover>
                       </div>}
                     </MessageScrollerItem>
                     <MessageScrollerItem messageId={id + ":answer"}>
-                      <Message className="chat-reply"><MessageContent className="gap-2">
-                      {entry.greeting ? <><p>Здравствуйте! Выберите отчёт или задайте вопрос о показателях.</p>
+                      <ChatMessage animate={animatedMessageId === entry.id}>
+                      {entry.greeting ? <><p>Здравствуйте! {currentReport ? "Задайте вопрос об этом отчёте." : "Выберите отчёт или задайте вопрос о показателях."}</p>
                         <div className="flex flex-wrap gap-2">{picker}{quickActions}</div></>
                       : clarification ? <ChatClarification kind={clarification} resolved={index !== messages.length - 1} onChoose={value => {
                         if (clarification === "revenue") ask(value === "trade" ? "Только Вектор-Торг" : "Вся группа", 2, value === "trade" ? "trade" : undefined);
                         else ask(questions[Number(value)], Number(value));
                       }} /> : responses.length ? responses.map(response =>
-                        <ChatReply key={response.key} response={response} draggable={assembling}
-                          animate={Boolean(entry.id) && streamId === entry.id && responses.length === 1}>
+                        <React.Fragment key={response.key}>
+                            <Answer response={response} draggable={assembling} />
                             {responses.length === 1 && replyToolbar(responses, entry, id)}
-                        </ChatReply>
+                            {index === messages.length - 1 && responses.length === 1 && !entry.summaryReportIds && reportFollowUps[response.answer] &&
+                              <ChatFollowUp topic={response.answer} quickActions={quickActions}
+                                onChoose={choice => ask(choice.label, response.answer, choice.scope, choice.value)} />}
+                        </React.Fragment>
                       ) : <><Answer response={{ key: id, data: { text: fallbackText } }} />
                         {entry.fileContextOnly && tableActions}
-                        {entry.noContextMatch && <div>{picker}</div>}
+                        {entry.noContextMatch && picker}
                         {replyToolbar([{ key: id, data: { text: fallbackText } }], entry, id, false)}</>}
                       {responses.length > 1 && replyToolbar(responses, entry, id)}
-                      </MessageContent></Message>
+                      </ChatMessage>
                     </MessageScrollerItem>
                   </React.Fragment>;
                 })}
@@ -1939,7 +2074,7 @@ function App() {
       </section>}
     </SidebarInset>
     </ResizablePanel>
-    {inlinePanel && <ResizableHandle withHandle className="bg-transparent [&>div]:opacity-0 hover:[&>div]:opacity-100 focus-visible:[&>div]:opacity-100"
+    {inlinePanel && <ResizableHandle withHandle className="bg-transparent [&>div]:opacity-60 hover:[&>div]:opacity-100 focus-visible:[&>div]:opacity-100"
       aria-label="Ширина панели отчёта" />}
     {inlinePanel && <ResizablePanel id="report-panel" className="h-dvh" defaultSize={panelSize.current} minSize="300px"
       maxSize="58%" onResize={size => { if (size.asPercentage > 0) panelSize.current = size.asPercentage + "%"; }}>
@@ -1948,9 +2083,13 @@ function App() {
     </ResizablePanelGroup>
     {!inlinePanel && reportPanel}
     {photo && <PhotoPreview file={photo} onClose={() => setPhoto(null)} />}
-    {(!panel || tourStep !== null) && <WorkspaceGuide step={tourStep} onStep={changeGuideStep} route={route} />}
+    {(!panel || tourStep !== null) && <WorkspaceGuide step={tourStep} onStep={changeGuideStep} route={route} hasDemo={hasDemo} />}
     <WorkspaceSearch open={searchOpen} onOpenChange={setSearchOpen} reports={reports} chats={chats} reportChatTitles={reportChatTitles}
-      returnFocus={searchTrigger} onSelect={entry => { setSearchOpen(false); navigate(entry.page, entry.id); }} />
+      returnFocus={searchTrigger} onSelect={entry => {
+        setSearchOpen(false);
+        if (entry.report) openReport(entry.id);
+        else navigate(entry.page, entry.id);
+      }} />
     <Dialog open={Boolean(modal)} onOpenChange={open => { if (!open) setModal(null); }}>
       {modal && <DialogContent>
         <DialogHeader><DialogTitle>{modalTitles[modal.kind]}</DialogTitle><DialogDescription>
