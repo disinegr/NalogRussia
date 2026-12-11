@@ -29,7 +29,7 @@ const sum = (rows, index) => rows.reduce((total,row) => total+row[index],0);
 const full = companies.slice(0,-1);
 const late = companies.filter(row => row[7]>row[8]);
 const agro = "У Вектор-Агро за III квартал есть данные только за июль и август.";
-const logistics = "Данные Вектор-Логистик обновлялись 12 дней назад.";
+const logistics = "На дату исходной сводки данным Вектор-Логистик было 12 дней. Они учтены как последний доступный срез.";
 function answerData(index, scope) {
   if(index===0){
     const due=sum(companies,7), paid=sum(companies,8);
@@ -81,7 +81,55 @@ function importAnswer(report,mode){
   }
   return {title:"Данные отчёта",text:filename,stats:[["Строк с данными",format(totalRows,0)]],headings:headers,rows,detail:mode==="totals"?"Нет столбцов, целиком состоящих из чисел. Ниже показан фрагмент файла.":"Первые "+rows.length+" строк"+(totalRows>rows.length?" из "+totalRows:"")+"."};
 }
+function reportEvidence(index, scope, data) {
+  const number = value => format(value);
+  if (index === 0 || index === 3) {
+    const showPenalties = index === 3;
+    return {
+      label: "Исходная таблица · III квартал, млн ₽",
+      headings: ["Компания", "К уплате", "В срок", showPenalties ? "Пени" : "Просрочка"],
+      rows: companies.map(row => [row[0], number(row[7]), number(row[8]), number(showPenalties ? row[9] : row[7] - row[8])]),
+      highlighted: companies.flatMap((row, i) => (showPenalties ? row[9] > 0 : row[7] > row[8]) ? [i] : []),
+      explanation: showPenalties
+        ? "Сумма рассчитана по доступным данным столбца «Пени». Пропущенный месяц Вектор-Агро не оценивался. Выделены компании с ненулевой суммой."
+        : "По доступным строкам 282 млн ₽ к уплате минус 233 млн ₽, уплаченных в срок, дают 49 млн ₽ просрочки. Пропущенный месяц Вектор-Агро не оценивался. Выделены компании с выявленной просрочкой.",
+    };
+  }
+  if (index === 1) {
+    return {
+      label: "Исходная таблица · II и III кварталы, млн ₽",
+      headings: ["Компания", "Выручка II", "Налоги II", "Выручка III", "Налоги III"],
+      rows: full.map(row => [row[0], ...[row[1], row[6], row[2], row[7]].map(number)]),
+      highlighted: full.flatMap((row, i) => row[0] === data.bars[0][0] ? [i] : []),
+      explanation: "Для каждой компании налоги разделены на выручку. Затем сопоставлены доли за два квартала. Выделено наибольшее изменение.",
+    };
+  }
+  if (index === 2) {
+    return {
+      label: "Исходная таблица · II и III кварталы, млн ₽",
+      headings: ["Компания", "Выручка II", "Выручка III"],
+      rows: companies.map(row => [row[0], number(row[1]), number(row[2])]),
+      highlighted: companies.flatMap((row, i) => (scope === "trade" ? row === companies[1] : full.includes(row)) ? [i] : []),
+      explanation: "Темп роста рассчитан по суммам выручки за оба квартала. Выделенные компании вошли в сравнение.",
+    };
+  }
+  return {
+    label: index === 4 ? "Дополнительные сведения к исходной таблице" : "Фрагмент данных отчёта",
+    headings: data.headings,
+    rows: data.rows,
+    highlighted: data.rows?.map((_, i) => i),
+    explanation: index === 4
+      ? "Сопоставлены сведения о покупателе «Вектор-Торг» и основном заказчике «Вектор-Строй». В обоих случаях указан «Меридиан»."
+      : undefined,
+  };
+}
 function reportOverview(report) {
+  if (report.editorial?.composition && report.answer === undefined) {
+    return { status: "info", summary: report.editorial.title };
+  }
+  if (report.fileReportId && report.answer === undefined) {
+    return { status: "info", summary: report.editorial?.title ?? "Сохранён разбор загруженного отчёта." };
+  }
   if (report.type === "imported" || report.answer === undefined) {
     const total = report.sample?.totalRows;
     return {
@@ -93,18 +141,18 @@ function reportOverview(report) {
   if (report.answer === 0 || report.answer === 3) {
     return {
       status: bars.some(([, amount]) => amount > 0) ? "attention" : "info",
-      summary: title + " по имеющимся данным.",
+      summary: report.editorial?.title ?? title + " по имеющимся данным.",
     };
   }
   if (report.answer === 2) {
     return {
       status: "info",
-      summary: report.scope === "trade" ? title + "." : title + " по пяти компаниям с полными данными.",
+      summary: report.editorial?.title ?? (report.scope === "trade" ? title + "." : title + " по пяти компаниям с полными данными."),
     };
   }
   return {
     status: "info",
-    summary: report.answer === 1 ? title + " к II кварталу, включая плановый платёж." : title + ".",
+    summary: report.editorial?.title ?? (report.answer === 1 ? title + " к II кварталу, включая плановый платёж." : title + "."),
   };
 }
 function dominantQuestion(text){
@@ -117,4 +165,31 @@ function dominantQuestion(text){
   return undefined;
 }
 
-export { format, groups, starter, questions, reportNames, period, answerData, importAnswer, reportOverview, parseDelimited, dominantQuestion };
+function removeReports(workspace, ids) {
+  const reports = workspace.reports ?? starter;
+  const removed = reports.filter(report => ids.has(report.id));
+  if (!removed.length) return {};
+  const remaining = reports.filter(report => !ids.has(report.id)).map(report =>
+    (ids.has(report.sourceReportId) || (report.id === "saved-example" && ids.has("revenue") && report.sourceReportId === undefined))
+      ? { ...report, sourceReportId: null } : report);
+  const retainedReportSources = { ...workspace.retainedReportSources };
+  const chats = { ...workspace.chats };
+  const reportChatTitles = { ...workspace.reportChatTitles };
+  const chatContexts = { ...workspace.chatContexts };
+  for (const report of removed) {
+    const { id } = report;
+    if (report.type === "imported" && remaining.some(candidate => candidate.fileReportId === id ||
+      candidate.editorial?.composition?.some(block => block.origin?.fileReportId === id))) {
+      retainedReportSources[id] = report;
+    }
+    delete chats[id];
+    delete reportChatTitles[id];
+    delete chatContexts[id];
+  }
+  for (const [chatId, context] of Object.entries(chatContexts)) {
+    chatContexts[chatId] = context.filter(reportId => !ids.has(reportId));
+  }
+  return { reports: remaining, chats, chatContexts, reportChatTitles, retainedReportSources };
+}
+
+export { format, groups, starter, questions, reportNames, period, answerData, importAnswer, removeReports, reportEvidence, reportOverview, parseDelimited, dominantQuestion };

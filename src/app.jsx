@@ -1,14 +1,15 @@
 import "@fontsource-variable/onest";
-import { AutoHeight } from "@animate-ui/react/primitives/effects/auto-height";
 import { Effect } from "@animate-ui/react/primitives/effects/effect";
+import { AnimatePresence, LayoutGroup, motion, useIsPresent, useReducedMotion } from "motion/react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Bar, BarChart, LabelList, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, getNiceTickValues, LabelList, ReferenceLine, XAxis, YAxis } from "recharts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  ArrowUp, BadgeCheck, Bell, ChevronDown, ChevronRight, ChevronsUpDown, CreditCard, EllipsisVertical, FilePenLine, FileText, FileUp, Folder, FolderOpen,
-  FolderInput, FolderMinus, FolderPlus, GlobeIcon, LayoutGrid, List, LogOut, MessageSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PaperclipIcon, Pencil, Plus, Search, Sparkles, Sun, Trash2,
+  ArrowUp, BadgeCheck, Bell, ChevronDown, ChevronRight, ChevronsUpDown, Copy, CornerDownRight, CreditCard, EllipsisVertical, FilePenLine, FileText, FileUp,
+  CircleHelp, Download, GlobeIcon, LayoutGrid, LogOut, MessageSquare, Mic, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PaperclipIcon, Pencil, Plus, Save, Search, Sparkles, Square, Sun, ThumbsDown, ThumbsUp, Trash2, Volume2, X,
 } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -19,35 +20,40 @@ import { Badge } from "@/components/ui/badge";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { ChartContainer } from "@/components/ui/chart";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from "@/components/ui/input-group";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Message, MessageContent } from "@/components/ui/message";
+import { Message, MessageContent, MessageHeader } from "@/components/ui/message";
 import { MessageScroller, MessageScrollerProvider, MessageScrollerViewport, MessageScrollerContent, MessageScrollerItem, MessageScrollerButton } from "@/components/ui/message-scroller";
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
+import { Empty, EmptyHeader, EmptyDescription } from "@/components/ui/empty";
 import { Questionnaire, QuestionnaireActions, QuestionnaireChoice, QuestionnaireChoices, QuestionnaireDescription, QuestionnaireError, QuestionnaireItem, QuestionnaireSubmit, QuestionnaireTitle } from "@/components/ui/questionnaire";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
 import { Toaster, toast } from "@/components/ui/toast";
-import { answerData, dominantQuestion, format, groups, importAnswer, period, questions, reportNames, reportOverview, starter } from "./data";
-import { fileAccess, filesInSession, inspectFile } from "./files";
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { downloadReportPdf } from "./report-pdf.js";
+import { answerData, dominantQuestion, format, groups, importAnswer, period, questions, removeReports, reportEvidence, reportNames, reportOverview, starter } from "./data";
+import { fileAccess, filesInSession, inspectFile, removeFile } from "./files";
 import logoMarkup from "./fns-logo.svg";
 import markMarkup from "./fns-mark.svg";
 import profileAvatar from "./shadcn-avatar.jpg";
 import DotGrid from "./react-bits/DotGrid";
 
 const storageKey = "vector-workspace-v1";
-const clarificationsEnabled = false;
+const analysisActions = ["Проверить своевременность уплаты налогов", "Сравнить налоговую нагрузку", "Сравнить выручку", "Разобрать начисление пеней", "Оценить зависимость от контрагентов"];
 const types = { typical: "Типовой", saved: "Сохранённый", imported: "Загруженный" };
 const reportStatuses = {
   attention: { label: "Требует внимания", variant: "destructive", order: 0 },
@@ -55,11 +61,16 @@ const reportStatuses = {
   pending: { label: "Ожидает анализа", variant: "outline", order: 2 },
 };
 const reportIcons = { typical: FileText, saved: FilePenLine, imported: FileUp };
+const reportTypeDescriptions = {
+  typical: "Предустановленный отчёт, доступный без дополнительных настроек.",
+  saved: "Сохранённый результат работы с отчётами.",
+  imported: "Отчёт, добавленный пользователем из внешнего файла.",
+};
 const idFor = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 const normalized = text => text.trim().toLocaleLowerCase("ru");
-const allowed = ["csv", "tsv", "txt", "pdf", "xlsx"];
-const reportPlural = new Intl.PluralRules("ru");
-const reportTotal = count => count + " " + ({ one: "отчёт", few: "отчёта", many: "отчётов" }[reportPlural.select(count)] || "отчёта");
+const reportExtensions = ["csv", "tsv", "txt", "pdf", "xlsx", "doc", "docx", "odt"];
+const photoTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", avif: "image/avif" };
+const extensionOf = name => name.split(".").at(-1).toLowerCase();
 function readWorkspace() {
   try { return JSON.parse(localStorage.getItem(storageKey)) || {}; }
   catch { return {}; }
@@ -75,7 +86,7 @@ function Actions({ label, sections }) {
       {sections.map((items, index) => <React.Fragment key={items[0][0]}>
         {index > 0 && <DropdownMenuSeparator />}
         <DropdownMenuGroup>
-          {items.map(([name, Icon, action]) => <DropdownMenuItem key={name} onClick={action}><Icon />{name}</DropdownMenuItem>)}
+          {items.map(([name, Icon, action, variant]) => <DropdownMenuItem key={name} variant={variant} onClick={action}><Icon />{name}</DropdownMenuItem>)}
         </DropdownMenuGroup>
       </React.Fragment>)}
     </DropdownMenuContent>
@@ -88,104 +99,572 @@ function ReportBadge({ type }) {
 
 function sourceReportId(report) {
   if (report?.type === "typical") return report.id;
+  if (report?.sourceReportId === null) return undefined;
   return report?.sourceReportId ?? (report?.id === "saved-example" ? "revenue" : undefined);
 }
 
-function reportRows(visible, reports) {
-  const typicalReports = new Map(reports.filter(report => report.type === "typical").map(report => [report.id, report]));
+function reportRows(visible, reports, tree, collapsedIds, searching) {
+  const byId = new Map(reports.map(report => [report.id, report]));
+  const rows = new Map();
   const roots = new Map();
-  function getRoot(report) {
-    if (!roots.has(report.id)) {
+  function addRow(report) {
+    if (!rows.has(report.id)) {
+      const source = report.type === "saved" ? byId.get(sourceReportId(report)) : undefined;
       const { summary, status } = reportOverview(report);
-      roots.set(report.id, { report, summary, status: reportStatuses[status], children: [] });
+      const row = { report, summary, status: reportStatuses[status], sourceName: source?.name, children: [] };
+      rows.set(report.id, row);
+      if (tree && source && !isReportDescendant(source, report.id, byId)) addRow(source).children.push(row);
+      else roots.set(report.id, row);
     }
-    return roots.get(report.id);
+    return rows.get(report.id);
   }
-  for (const report of visible) {
-    const source = report.type === "saved" ? typicalReports.get(sourceReportId(report)) : undefined;
-    if (!source) {
-      getRoot(report);
-      continue;
-    }
-    const { summary, status } = reportOverview(report);
-    getRoot(source).children.push({ report, summary, status: reportStatuses[status], sourceName: source.name });
+  function flatten({ children, ...row }, depth = 0) {
+    const childCount = children.length;
+    const expanded = childCount > 0 && (searching || !collapsedIds.has(row.report.id));
+    return [{ ...row, depth, childCount, expanded }, ...(expanded ? children.flatMap(child => flatten(child, depth + 1)) : [])];
   }
+  visible.forEach(addRow);
   return [...roots.values()]
     .sort((a, b) => Number(b.report.type === "typical") - Number(a.report.type === "typical") || a.status.order - b.status.order)
-    .flatMap(row => [row, ...row.children]);
+    .flatMap(row => flatten(row));
+}
+
+function isReportDescendant(report, ancestorId, byId) {
+  const visited = new Set();
+  for (let current = report; current && !visited.has(current.id); current = byId.get(sourceReportId(current))) {
+    if (current.id === ancestorId) return true;
+    visited.add(current.id);
+  }
+  return false;
 }
 
 function ReportTitleLink({ report, sourceName, onOpen }) {
   const Icon = reportIcons[report.type];
-  return <Tooltip>
+  return <Tooltip disableHoverablePopup>
     <TooltipTrigger render={<Button variant="ghost" className="h-auto min-h-8 max-w-60 justify-start px-2 py-1 text-left whitespace-normal"
       aria-description={sourceName ? "На основе отчёта «" + sourceName + "»" : undefined} onClick={onOpen} />}>
       <Icon aria-hidden="true" />{report.name}
     </TooltipTrigger>
-    <TooltipContent>{types[report.type]} отчёт</TooltipContent>
+    <TooltipContent className="pointer-events-none flex-col items-start gap-1">
+      <span className="font-medium">{types[report.type]} отчёт</span>
+      <span>{report.type === "saved" && sourceName
+        ? "Разбор типового отчёта, сохранённый для дальнейшей работы."
+        : reportTypeDescriptions[report.type]}</span>
+      {sourceName && <span>На основе «{sourceName}».</span>}
+    </TooltipContent>
   </Tooltip>;
 }
 
-function EvidenceTable({ headings, rows }) {
+function CatalogReportRow({ row, searching, selected, onSelect, onToggle, onOpen, menu }) {
+  const { report, summary, status, sourceName, childCount, expanded, depth } = row;
+  const nested = depth > 0;
+  const present = useIsPresent();
+  const reduceMotion = useReducedMotion();
+  const tableRow = <TableRow inert={!present || undefined} data-state={selected ? "selected" : undefined}>
+    <TableCell className="w-9 pl-3">
+      <Checkbox checked={selected} onCheckedChange={onSelect} aria-label={"Выбрать отчёт «" + report.name + "»"} />
+    </TableCell>
+    <TableCell className="pl-3">
+      <div className="flex items-center gap-1" style={{ paddingInlineStart: Math.max(0, depth - 1) * 16 }}>
+        {nested && <span className="flex w-6 shrink-0 justify-end pr-1 text-muted-foreground" aria-hidden="true">
+          <CornerDownRight className="size-3.5" />
+        </span>}
+        {childCount > 0
+          ? <Button variant="ghost" size="icon-xs" aria-expanded={expanded} disabled={searching}
+              aria-label={(expanded ? "Свернуть" : "Раскрыть") + " связанные отчёты «" + report.name + "»"}
+              onClick={onToggle}>
+              <ChevronRight className={expanded ? "catalog-report-chevron rotate-90" : "catalog-report-chevron"} />
+            </Button>
+          : <span className="w-6 shrink-0" aria-hidden="true" />}
+        <ReportTitleLink report={report} sourceName={sourceName} onOpen={onOpen} />
+        {childCount > 0 && <span className="pr-1 text-xs tabular-nums text-muted-foreground" aria-label={"Связанных отчётов — " + childCount}>{childCount}</span>}
+      </div>
+    </TableCell>
+    <TableCell className="min-w-52 whitespace-normal">{summary}</TableCell>
+    <TableCell>{report.period}</TableCell>
+    <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
+    <TableCell><Actions label={"Действия отчёта " + report.name} sections={menu} /></TableCell>
+  </TableRow>;
+  return nested && !reduceMotion
+    ? <Effect asChild fade transition={{ duration: 0.14, ease: "easeOut" }}>{tableRow}</Effect>
+    : tableRow;
+}
+
+function EvidenceTable({ headings, rows, highlighted = [] }) {
   return <Table>
     <TableHeader><TableRow>{headings.map((label, index) => <TableHead key={index}>{label}</TableHead>)}</TableRow></TableHeader>
-    <TableBody>{rows.map((row, i) => <TableRow key={i}>{row.map((value, j) => <TableCell className="whitespace-normal" key={j}>{value}</TableCell>)}</TableRow>)}</TableBody>
+    <TableBody>{rows.map((row, i) => <TableRow key={i} data-state={highlighted.includes(i) ? "selected" : undefined}>
+      {row.map((value, j) => j === 0 && highlighted.includes(i)
+        ? <TableCell className="border-s-2 border-primary font-medium whitespace-normal" key={j}>{value}</TableCell>
+        : <TableCell className="whitespace-normal" key={j}>{value}</TableCell>)}
+    </TableRow>)}</TableBody>
   </Table>;
 }
 
-const reportChartConfig = { value: { label: "Значение", color: "var(--primary)" } };
+const reportChartConfig = {
+  value: { label: "Значение", theme: { light: "var(--chart-4)", dark: "var(--chart-1)" } },
+};
 
 function ReportChart({ bars, unit }) {
+  const [view, setView] = useState("horizontal");
   const data = bars.map(([company, value]) => ({ company, value }));
-  const max = Math.max(1, ...data.map(({ value }) => Math.abs(value)));
+  const max = Math.max(0, ...data.map(({ value }) => value));
+  const min = Math.min(0, ...data.map(({ value }) => value));
   const signed = data.some(({ value }) => value < 0);
-  const height = Math.max(72, 32 * data.length);
-  return <figure aria-label="Сравнение показателей">
-    <ChartContainer config={reportChartConfig} className="aspect-auto w-full" style={{ height }} initialDimension={{ width: 460, height }}>
-      <BarChart accessibilityLayer data={data} layout="vertical">
-        <XAxis type="number" hide domain={[signed ? -max : 0, max * 1.4]} />
-        <YAxis type="category" dataKey="company" width={113} tickLine={false} axisLine={false} />
-        {signed && <ReferenceLine x={0} stroke="var(--border)" />}
-        <Bar dataKey="value" fill="var(--color-value)" barSize={12} radius={4} isAnimationActive={false}>
-          <LabelList dataKey="value" position="right" className="fill-foreground" formatter={value => format(value) + unit} />
-        </Bar>
-      </BarChart>
-    </ChartContainer>
-    <ul className="sr-only">
-      {data.map(({ company, value }) => <li key={company}>{company} {format(value)}{unit}</li>)}
-    </ul>
-  </figure>;
+  const horizontal = view === "horizontal";
+  const height = horizontal ? Math.max(108, 30 * data.length + 36) : 192;
+  const span = max - min || 1;
+  const domain = [signed ? min - span * .1 : 0, max + span * .22];
+  const ticks = getNiceTickValues(domain, 6, true, "snap125").filter(value => value >= domain[0] && value <= domain[1]);
+  const formatTick = value => format(value, 2);
+  const displayValue = value => format(value) + unit;
+  return <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="text-sm font-medium">График <span className="text-xs font-normal text-muted-foreground">· {unit.trim()}</span></h3>
+      <ToggleGroup value={[view]} onValueChange={([next]) => next && setView(next)} variant="outline" size="sm" spacing={0} aria-label="Вид графика">
+        <ToggleGroupItem value="horizontal">Полосы</ToggleGroupItem>
+        <ToggleGroupItem value="vertical">Столбцы</ToggleGroupItem>
+        <ToggleGroupItem value="table">Таблица</ToggleGroupItem>
+      </ToggleGroup>
+    </div>
+    {view === "table" ? <EvidenceTable headings={["Показатель", "Значение"]} rows={bars.map(([label, value]) => [label, displayValue(value)])} />
+      : <figure aria-label="Сравнение показателей">
+        <ChartContainer config={reportChartConfig} className="aspect-auto w-full" style={{ height }} initialDimension={{ width: 460, height }}>
+          <BarChart accessibilityLayer data={data} layout={horizontal ? "vertical" : "horizontal"}
+            margin={{ top: 8, right: 18, bottom: 2, left: 0 }}>
+            <CartesianGrid horizontal={!horizontal} vertical={horizontal} stroke="var(--border)" />
+            {horizontal ? <XAxis type="number" domain={domain} ticks={ticks} tickFormatter={formatTick} tickLine={false} axisLine={false} />
+              : <XAxis type="category" dataKey="company" tickMargin={8} tickLine={false} axisLine={false} />}
+            {horizontal ? <YAxis type="category" dataKey="company" width={111} tickMargin={8} tickLine={false} axisLine={false} />
+              : <YAxis type="number" domain={domain} width={44} ticks={ticks} tickFormatter={formatTick} tickLine={false} axisLine={false} />}
+            {signed && <ReferenceLine x={horizontal ? 0 : undefined} y={horizontal ? undefined : 0} stroke="var(--border)" />}
+            <ChartTooltip cursor={false} content={<ChartTooltipContent labelFormatter={(_, payload) => payload[0]?.payload?.company}
+              formatter={value => displayValue(Number(value))} />} />
+            <Bar dataKey="value" fill="var(--color-value)" barSize={horizontal ? 14 : 28} radius={3} isAnimationActive={false}>
+              {!signed && <LabelList dataKey="value" position={horizontal ? "right" : "top"} className="fill-foreground" formatter={value => format(value)} />}
+            </Bar>
+          </BarChart>
+        </ChartContainer>
+        <ul className="sr-only">
+          {data.map(({ company, value }) => <li key={company}>{company} {displayValue(value)}</li>)}
+        </ul>
+      </figure>}
+  </div>;
 }
 
-function Answer({ data, onSave, embedded = false }) {
-  const Surface = embedded ? "div" : Card;
-  const Heading = embedded ? "div" : CardHeader;
-  const Details = embedded ? "div" : CardContent;
-  return <Surface className={embedded ? "thread-answer" : "gap-4"}>
-    <Heading>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 className={embedded ? "text-lg font-semibold" : "text-xl font-semibold"}>{data.title}</h2>
-      </div>
-      <p className={(embedded ? "mt-2 text-sm leading-6" : "text-sm text-muted-foreground") + " max-w-[72ch]"}>{data.text}</p>
-    </Heading>
-    {(data.stats || data.bars || data.headings || data.note) && <Details className="grid gap-4">
-      {data.stats && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {data.stats.map(([label, value]) => <Card key={label} size="sm">
+const reportBlockLabels = { text: "Вывод", stats: "Показатели", bars: "График", rows: "Таблица", note: "Примечание" };
+const reportDragType = "application/x-vector-report-block";
+const dataBlocks = ["stats", "bars", "rows"];
+const defaultBlocks = data => dataBlocks.filter(key => data[key]?.length && (key !== "rows" || !data.bars));
+const answerTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const answerDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" });
+
+function responseBlocks(response) {
+  const { key, data, editorial, source, answer, scope, fileReportId, fileMode } = response;
+  if (editorial?.composition) return editorial.composition.map(block => ({ ...block, id: key + "/" + block.id }));
+  const blockOrigin = { sourceId: source?.id, answer, scope, fileReportId, fileMode };
+  const kinds = ["text", ...(editorial?.blocks ?? defaultBlocks(data)), ...(data.note ? ["note"] : [])];
+  return kinds.map(kind => ({
+    id: key + "/" + kind,
+    kind, origin: blockOrigin,
+    data: kind === "text" ? { title: editorial?.title ?? data.title, text: editorial?.text ?? data.text }
+      : kind === "bars" ? { bars: data.bars, unit: data.unit }
+      : kind === "rows" ? { headings: data.headings, rows: data.rows }
+      : { [kind]: data[kind] },
+  }));
+}
+
+function blockText({ kind, data }) {
+  if (kind === "text") return [data.title, data.text].filter(Boolean).join("\n\n");
+  if (kind === "note") return data.note;
+  if (kind === "stats") return data.stats.map(([label, value]) => label + " — " + value).join("\n");
+  if (kind === "bars") return data.bars.map(([label, value]) => label + " — " + format(value) + data.unit).join("\n");
+  return [data.headings, ...data.rows].map(row => row.join("\t")).join("\n");
+}
+
+function ReplyAction({ label, icon: Icon, pressed, onClick }) {
+  return <Tooltip disableHoverablePopup>
+    <TooltipTrigger render={<Button type="button" variant={pressed ? "secondary" : "ghost"} size="icon-xs"
+      aria-label={label} aria-pressed={pressed} onClick={onClick} />}><Icon /></TooltipTrigger>
+    <TooltipContent className="pointer-events-none">{label}</TooltipContent>
+  </Tooltip>;
+}
+
+function ReplyToolbar({ timestamp, rating, reading, onCopy, onRate, onSpeak, onSources, onEdit, editLabel }) {
+  return <div className="reply-actions flex min-w-0 items-center gap-2 text-muted-foreground">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1" role="group" aria-label="Действия с ответом">
+    {onSources && <Button data-guide="evidence" size="sm" variant="ghost" onClick={onSources}><FileText data-icon="inline-start" />На чём основан вывод</Button>}
+    {onEdit && <Button size="sm" variant="ghost" onClick={onEdit}><Plus data-icon="inline-start" />{editLabel}</Button>}
+    <ReplyAction icon={Copy} label="Копировать ответ" onClick={onCopy} />
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label="Ещё действия с ответом" />}>
+        <MoreHorizontal />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-44">
+        <DropdownMenuGroup>
+          <DropdownMenuCheckboxItem closeOnClick checked={rating === "up"} onCheckedChange={() => onRate("up")}><ThumbsUp />Полезно</DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem closeOnClick checked={rating === "down"} onCheckedChange={() => onRate("down")}><ThumbsDown />Не помогло</DropdownMenuCheckboxItem>
+          <DropdownMenuItem onClick={onSpeak}>{reading ? <Square /> : <Volume2 />}{reading ? "Остановить озвучивание" : "Прочитать вслух"}</DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+    </div>
+    <AnswerTime timestamp={timestamp} />
+  </div>;
+}
+
+function AnswerBlock({ block }) {
+  const { kind, data } = block;
+  if (kind === "text") return <>
+    {block.edited && <Badge variant="outline" className="mb-2">Отредактировано</Badge>}
+    {data.title && <h2 className="text-lg font-semibold">{data.title}</h2>}
+    {data.text && <p className="mt-2 max-w-[72ch] text-sm leading-6 whitespace-pre-line">{data.text}</p>}
+  </>;
+  if (kind === "note") return <Alert role="note"><AlertDescription>{data.note}</AlertDescription></Alert>;
+  if (kind === "stats") return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
+        {data.stats.map(([label, value]) => <Card key={label} size="sm" className="border ring-0">
           <CardContent><dl><dt className="text-xs text-muted-foreground">{label}</dt><dd className="numeric text-lg font-semibold">{value}</dd></dl></CardContent>
         </Card>)}
-      </div>}
-      {data.bars && <ReportChart bars={data.bars} unit={data.unit} />}
-      {data.headings && <Collapsible defaultOpen={!data.bars} className={embedded ? "group/evidence" : "group/evidence rounded-lg border"}>
-        <CollapsibleTrigger render={<Button variant="ghost" className="w-full justify-between px-3" />}>На чём основан вывод<ChevronDown className="group-data-[open]/evidence:rotate-180" /></CollapsibleTrigger>
-        <CollapsibleContent className="px-3 pb-3">
-          <EvidenceTable headings={data.headings} rows={data.rows} />
-          {data.detail && <p className="mt-2 text-xs text-muted-foreground">{data.detail}</p>}
-        </CollapsibleContent>
-      </Collapsible>}
-      {data.note && <Alert role="note"><AlertDescription>{data.note}</AlertDescription></Alert>}
-    </Details>}
-    {onSave && <Button size="sm" variant="ghost" className="w-fit text-muted-foreground" onClick={onSave}>Сохранить как отчёт</Button>}
-  </Surface>;
+      </div>;
+  return <Card size="sm" className="border ring-0">
+    {kind === "rows" && <CardHeader><h3 className="text-sm font-medium">Таблица</h3></CardHeader>}
+    <CardContent>{kind === "bars" ? <ReportChart bars={data.bars} unit={data.unit} />
+      : <EvidenceTable headings={data.headings} rows={data.rows} />}</CardContent>
+    {block.edited && <CardContent><Badge variant="outline">Отредактировано</Badge></CardContent>}
+  </Card>;
+}
+
+function AnswerTime({ timestamp }) {
+  if (!Number.isFinite(timestamp)) return null;
+  const time = new Date(timestamp);
+  return <time dateTime={time.toISOString()} title={answerDate.format(time)} className="shrink-0 text-xs tabular-nums text-muted-foreground">{answerTime.format(time)}</time>;
+}
+
+function Answer({ response, draggable }) {
+  return <div className="thread-answer">
+    {responseBlocks(response).map(block => <div key={block.id} className="answer-block min-w-0" draggable={draggable || undefined}
+      onDragStart={draggable ? event => {
+        event.dataTransfer.effectAllowed = "copy";
+        event.dataTransfer.setData(reportDragType, block.id);
+      } : undefined}>
+      <AnswerBlock block={block} />
+    </div>)}
+  </div>;
+}
+
+function useAttachmentUrl(file, type) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    if (!type) return;
+    let active = true;
+    let objectUrl;
+    Promise.resolve(filesInSession.get(file.id) || fileAccess(file.id)).then(blob => {
+      if (!active || !blob) return;
+      objectUrl = URL.createObjectURL(new Blob([blob], { type }));
+      setUrl(objectUrl);
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [file.id, type]);
+  return url;
+}
+
+function ChatAttachment({ file, onOpen, onDownload }) {
+  const image = useAttachmentUrl(file, file.imageType);
+  const Icon = reportIcons[file.type] ?? PaperclipIcon;
+  return <Attachment size="sm" className="max-w-64">
+    <AttachmentMedia variant={image ? "image" : "icon"}>
+      {image ? <img src={image} alt="" /> : <Icon />}
+    </AttachmentMedia>
+    <AttachmentContent>
+      <AttachmentTitle title={file.filename ?? file.name}>{file.filename ?? file.name}</AttachmentTitle>
+      <AttachmentDescription>{file.imageType ? "Фото" : types[file.type] + " отчёт"}</AttachmentDescription>
+    </AttachmentContent>
+    <AttachmentTrigger aria-label={"Открыть «" + (file.filename ?? file.name) + "»"} onClick={onOpen} />
+    {file.filename && <AttachmentActions><AttachmentAction aria-label={"Скачать «" + file.filename + "»"}
+      onClick={onDownload}><Download /></AttachmentAction></AttachmentActions>}
+  </Attachment>;
+}
+
+function PhotoPreview({ file, onClose }) {
+  const url = useAttachmentUrl(file, file.imageType);
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="sm:max-w-2xl">
+      <DialogHeader><DialogTitle>{file.filename}</DialogTitle><DialogDescription>Фото из чата</DialogDescription></DialogHeader>
+      {url && <img src={url} alt={file.filename} className="max-h-[70dvh] w-full rounded-lg object-contain" />}
+    </DialogContent>
+  </Dialog>;
+}
+
+function PdfPreview({ report }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    let active = true;
+    let objectUrl;
+    Promise.resolve(filesInSession.get(report.id) || fileAccess(report.id)).then(file => {
+      if (!file || !active) return;
+      objectUrl = URL.createObjectURL(new Blob([file], { type: "application/pdf" }));
+      setUrl(objectUrl);
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [report.id]);
+  return url && <Card size="sm">
+    <CardContent>
+      <object data={url} type="application/pdf" aria-label={report.filename} className="h-[60dvh] w-full">
+        <p className="text-muted-foreground">В этом браузере PDF можно открыть после скачивания.</p>
+      </object>
+    </CardContent>
+  </Card>;
+}
+
+function InlineReportText({ value = "", label, onChange, multiline = false, className = "" }) {
+  const [editing, setEditing] = useState(false);
+  const InputComponent = multiline ? Textarea : Input;
+  return editing ? <InputComponent aria-label={label} autoFocus value={value}
+    className={multiline ? "field-sizing-content min-h-14" : undefined}
+    maxLength={multiline ? 1600 : 180} onChange={event => onChange(event.target.value)} onBlur={() => setEditing(false)}
+    onKeyDown={event => {
+      if (event.key === "Escape" || (event.key === "Enter" && !multiline)) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.blur();
+      }
+    }} /> : <Button type="button" variant="ghost" aria-label={"Редактировать " + label.toLowerCase()}
+    className={"h-auto w-full justify-start px-2 py-1 text-left whitespace-pre-wrap wrap-anywhere " + className}
+    onClick={() => setEditing(true)}>{value || label}</Button>;
+}
+
+function EditableReportBlock({ block, onChange }) {
+  const { kind, data } = block;
+  if (kind === "text") return <div className="flex flex-col">
+    <InlineReportText label="Заголовок вывода" value={data.title} className="font-semibold" onChange={title => onChange({ ...data, title })} />
+    <InlineReportText label="Текст вывода" value={data.text} multiline className="font-normal leading-6" onChange={text => onChange({ ...data, text })} />
+  </div>;
+  if (kind === "rows") return <Table>
+    <TableHeader><TableRow>{data.headings.map((label, index) => <TableHead key={index}>{label}</TableHead>)}</TableRow></TableHeader>
+    <TableBody>{data.rows.map((row, i) => <TableRow key={i}>
+      {data.headings.map((label, j) => <TableCell key={j} className="min-w-24 whitespace-normal">
+        <InlineReportText label={label + ", строка " + (i + 1)} value={String(row[j] ?? "")}
+          onChange={value => onChange({ ...data, rows: data.rows.map((item, index) => index === i
+            ? data.headings.map((_, column) => column === j ? value : item[column]) : item) })} />
+      </TableCell>)}
+    </TableRow>)}</TableBody>
+  </Table>;
+  return <AnswerBlock block={block} />;
+}
+
+function ReportBuilder({ draft, candidates, parents, savedReports, onChange, onAdd, onSave, onPreview }) {
+  const [over, setOver] = useState(false);
+  const available = candidates.filter(block => !draft.blocks.some(item => item.id === block.id));
+  const valid = draft.name.trim() && draft.blocks.length && draft.blocks.every(block =>
+    block.kind !== "text" || block.data.title?.trim() || block.data.text?.trim());
+  return <form className="flex flex-col gap-4" onSubmit={event => {
+    event.preventDefault();
+    if (valid) onSave();
+  }}>
+    {savedReports.length > 0 && <Collapsible>
+      <CollapsibleTrigger render={<Button type="button" variant="ghost" size="sm" className="w-full justify-between" />}>
+        Сохранённые отчёты<ChevronDown data-icon="inline-end" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="max-h-48 overflow-auto">
+        {savedReports.map(report => <Button key={report.id} type="button" variant="ghost"
+          className="h-auto w-full justify-start gap-2 px-2 py-1.5" onClick={event => onPreview(event.currentTarget, report)}>
+          <FilePenLine />
+          <span className="grid min-w-0 text-left"><span className="truncate">{report.name}</span>
+            <span className="text-xs text-muted-foreground">{report.savedAt ? answerDate.format(report.savedAt) : report.period}</span>
+          </span>
+        </Button>)}
+      </CollapsibleContent>
+    </Collapsible>}
+    <InlineReportText label="Название отчёта" value={draft.name} className="text-lg font-semibold"
+      onChange={name => onChange({ name: name.slice(0, 90) })} />
+    <div className="flex flex-col gap-3" data-report-drop-target data-drag-over={over || undefined}
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes(reportDragType)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setOver(true);
+      }}
+      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false); }}
+      onDrop={event => {
+        event.preventDefault();
+        setOver(false);
+        const block = candidates.find(item => item.id === event.dataTransfer.getData(reportDragType));
+        if (block) onAdd(block);
+      }}>
+      {draft.blocks.map(block => <div key={block.id} className="flex min-w-0 flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 text-muted-foreground">
+          <span className="text-xs font-medium">{reportBlockLabels[block.kind]}</span>
+          <Button type="button" variant="ghost" size="icon-xs" aria-label={"Убрать блок «" + reportBlockLabels[block.kind] + "»"}
+            onClick={() => onChange({ blocks: draft.blocks.filter(item => item.id !== block.id) })}><X /></Button>
+        </div>
+        <EditableReportBlock block={block} onChange={data => onChange({ blocks: draft.blocks.map(item =>
+          item.id === block.id ? { ...item, edited: true, data } : item) })} />
+      </div>)}
+      <Empty className="min-h-24 flex-none gap-2 border border-dashed p-3 md:p-4">
+        <EmptyHeader><EmptyDescription>Перетащите блок из ответа или выберите его из списка.</EmptyDescription></EmptyHeader>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" disabled={!available.length} />}>
+            <Plus data-icon="inline-start" />Добавить блок
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-w-72">
+            <DropdownMenuGroup>
+              {available.map(block => <DropdownMenuItem key={block.id} onClick={() => onAdd(block)}>
+                <span className="truncate" title={block.label}>{reportBlockLabels[block.kind]} · {block.label}</span>
+              </DropdownMenuItem>)}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Empty>
+    </div>
+    <FieldGroup><Field>
+      <FieldLabel htmlFor="draft-parent-report">Связать с отчётом</FieldLabel>
+      <NativeSelect className="w-full" id="draft-parent-report" value={draft.parentId ?? ""} onChange={event => onChange({ parentId: event.target.value })}>
+        <NativeSelectOption value="">Самостоятельный отчёт</NativeSelectOption>
+        {parents.map(report => <NativeSelectOption key={report.id} value={report.id}>{report.name}</NativeSelectOption>)}
+      </NativeSelect>
+    </Field></FieldGroup>
+    <Button type="submit" className="w-fit" disabled={!valid}><Save data-icon="inline-start" />
+      {draft.base.existingId ? "Сохранить изменения" : "Сохранить отчёт"}
+    </Button>
+  </form>;
+
+}
+
+function SourceReview({ panel, saved, onSave, onUseCorrection }) {
+  const [disagree, setDisagree] = useState(saved?.verdict === "incorrect");
+  const [mode, setMode] = useState(saved?.correction?.kind ?? "text");
+  const [changes, setChanges] = useState(() => saved?.correction ? { [saved.correction.kind]: saved.correction.data } : {});
+  const [comment, setComment] = useState(saved?.comment ?? "");
+  const [notice, setNotice] = useState("");
+  const hasRows = Boolean(panel.data.rows?.length);
+  const original = mode === "rows" ? { headings: panel.data.headings, rows: panel.data.rows }
+    : panel.block?.kind === "text" ? panel.block.data : { title: panel.data.title, text: panel.data.text };
+  const correction = changes[mode] && {
+    id: panel.reviewKey + "/" + panel.key + "/correction", kind: mode,
+    origin: panel.block.origin, data: changes[mode], edited: true,
+  };
+  return <section className="flex flex-col gap-3" aria-label="Проверка вывода">
+    <Separator />
+    <h3 className="text-sm font-medium">Вы согласны с выводом?</h3>
+    <div className="flex flex-wrap gap-2">
+      <Button variant={saved?.verdict === "correct" && !disagree ? "secondary" : "outline"} size="sm"
+        aria-pressed={saved?.verdict === "correct" && !disagree} onClick={() => {
+          setDisagree(false); onSave({ verdict: "correct" }); setNotice("Оценка сохранена.");
+        }}><ThumbsUp data-icon="inline-start" />Вывод верный</Button>
+      <Button variant={disagree ? "secondary" : "outline"} size="sm" aria-pressed={disagree}
+        onClick={() => { setDisagree(!disagree); setNotice(""); }}><ThumbsDown data-icon="inline-start" />Есть ошибка</Button>
+    </div>
+    {disagree && <>
+      {hasRows && <ToggleGroup variant="outline" size="sm" value={[mode]} onValueChange={([next]) => next && setMode(next)}
+        aria-label="Что исправить"><ToggleGroupItem value="text">Вывод</ToggleGroupItem><ToggleGroupItem value="rows">Таблицу</ToggleGroupItem></ToggleGroup>}
+      <EditableReportBlock block={{ kind: mode, data: changes[mode] ?? original }}
+        onChange={data => { setChanges(previous => ({ ...previous, [mode]: data })); setNotice(""); }} />
+      <FieldGroup><Field>
+        <FieldLabel htmlFor="source-review-comment">Что неверно?</FieldLabel>
+        <Textarea id="source-review-comment" value={comment} onChange={event => { setComment(event.target.value); setNotice(""); }} rows={2} maxLength={1000} />
+      </Field></FieldGroup>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={!comment.trim() && !correction} onClick={() => {
+          onSave({ verdict: "incorrect", comment: comment.trim(), correction });
+          setNotice("Замечание сохранено.");
+        }}>Сохранить замечание</Button>
+        {correction && <Button variant="outline" size="sm" onClick={event => onUseCorrection(event.currentTarget, correction)}>В черновик</Button>}
+      </div>
+    </>}
+    {notice && <p role="status" className="text-xs text-muted-foreground">{notice}</p>}
+  </section>;
+}
+
+function ReportPanel({ panel, inline, onClose, builder, onDownload, onExport, returnFocus,
+  onSelectSource, review, onSaveReview, onUseCorrection, onResume }) {
+  const editor = panel.mode === "edit";
+  const preview = panel.mode === "preview";
+  const scrollRegion = useRef(null);
+  const closeButton = useRef(null);
+  useEffect(() => {
+    if (inline) closeButton.current?.focus({ preventScroll: true });
+    const scroll = scrollRegion.current;
+    if (!scroll || editor || preview) return;
+    const row = scroll.querySelector("tr[data-state=selected]");
+    if (row && row.getBoundingClientRect().bottom > scroll.getBoundingClientRect().bottom) {
+      scroll.scrollTop += row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+    }
+  }, [inline, editor, preview, panel.key]);
+  const importedSource = panel.source?.type === "imported";
+  const pdfSource = importedSource && /\.pdf$/i.test(panel.source.filename);
+  const evidence = !editor && !preview ? reportEvidence(panel.answer, panel.scope, panel.data) : null;
+  const sample = panel?.fileReportId && panel.source?.sample;
+  const sourceExcerpt = sample ? {
+    label: "Фрагмент исходного файла",
+    headings: sample.headers,
+    rows: sample.rows,
+    highlighted: sample.rows.map((_, index) => index),
+    explanation: panel.fileMode === "totals"
+      ? "Показаны первые строки загруженного файла. Суммы рассчитаны по всем его строкам."
+      : "Выделены строки исходного файла, показанные в ответе.",
+  } : evidence;
+  const title = editor ? "Собрать отчёт" : preview ? "Просмотр отчёта" : "На чём основан вывод";
+  const Title = inline ? "h2" : SheetTitle;
+  const Description = inline ? "p" : SheetDescription;
+  const headerDescription = editor ? "Черновик отчёта"
+    : preview ? panel.name : panel.source?.name ?? "Исходная сводка задания";
+  const content = <>
+      <SheetHeader>
+        <Title className="pr-10 text-base font-medium">{title}</Title>
+        <Description className="text-sm text-muted-foreground">{headerDescription}</Description>
+      </SheetHeader>
+      {inline ? <Button ref={closeButton} variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label="Закрыть панель" onClick={onClose}><X /></Button>
+        : <SheetClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label="Закрыть панель" />}><X /></SheetClose>}
+      <div ref={scrollRegion} className="min-h-0 flex-1 overflow-auto px-4 pb-4">
+        {editor ? builder : preview ? <div className="flex flex-col gap-4">
+          {onResume && <Button variant="outline" size="sm" className="w-fit" onClick={onResume}>Вернуться к черновику</Button>}
+          {panel.existingId && <Button variant="outline" size="sm" className="w-fit" onClick={() => onExport(panel.reportId)}>
+            <Download data-icon="inline-start" />Скачать PDF
+          </Button>}
+          {pdfSource && <PdfPreview report={panel.source} />}
+          <Answer response={panel} />
+          {importedSource && <Button variant="outline" className="w-fit" onClick={() => onDownload(panel.source)}>Скачать исходный файл</Button>}
+        </div> : <div className="flex flex-col gap-4">
+          {panel.sources?.length > 1 && <FieldGroup><Field>
+            <FieldLabel htmlFor="evidence-source">Источник вывода</FieldLabel>
+            <NativeSelect className="w-full" id="evidence-source" value={panel.key} onChange={event => onSelectSource(event.target.value)}>
+              {panel.sources.map(source => <NativeSelectOption key={source.key} value={source.key}>
+                {source.source?.name ?? source.data.title}
+              </NativeSelectOption>)}
+            </NativeSelect>
+          </Field></FieldGroup>}
+          {pdfSource && <PdfPreview report={panel.source} />}
+          {sourceExcerpt.headings && <Card size="sm">
+            <CardHeader><h3 className="text-sm font-medium">{sourceExcerpt.label}</h3></CardHeader>
+            <CardContent><EvidenceTable headings={sourceExcerpt.headings} rows={sourceExcerpt.rows} highlighted={sourceExcerpt.highlighted} /></CardContent>
+          </Card>}
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium">Как получен вывод</h3>
+            {panel.edited && <p className="text-muted-foreground">Формулировка отредактирована вручную. Ниже приведено обоснование исходного ответа.</p>}
+            {sourceExcerpt.explanation && <p className="leading-relaxed">{sourceExcerpt.explanation}</p>}
+            {(panel.data.detail || panel.data.note) && <p className="leading-relaxed text-muted-foreground">{panel.data.detail ?? panel.data.note}</p>}
+            {panel.data.detail && panel.data.note && <Alert role="note"><AlertDescription>{panel.data.note}</AlertDescription></Alert>}
+          </div>
+          {importedSource && <Button variant="outline" className="w-fit" onClick={() => onDownload(panel.source)}>Скачать исходный файл</Button>}
+          {panel.reviewKey && <SourceReview key={panel.key} panel={panel} saved={review} onSave={onSaveReview} onUseCorrection={onUseCorrection} />}
+        </div>}
+      </div>
+  </>;
+  return inline ? <aside aria-label={title} className="relative m-2 ml-1 flex h-[calc(100%-1rem)] min-w-0 flex-col gap-4 rounded-xl bg-sidebar text-sm text-sidebar-foreground"
+    onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) onClose(); }}>
+    {content}
+  </aside> : <Sheet open onOpenChange={open => { if (!open) onClose(); }}>
+    <SheetContent aria-label={title} side="right" showCloseButton={false}
+      className="report-workspace-panel motion-reduce:transition-none" finalFocus={() => returnFocus.current?.isConnected ? returnFocus.current : false}>
+      {content}
+    </SheetContent>
+  </Sheet>;
 }
 
 const clarificationTopics = ["Причины просрочки", "Налоговая нагрузка", "Выручка", "Пени", "Общие контрагенты"];
@@ -193,6 +672,43 @@ const clarificationOptions = {
   revenue: [{ value: "group", label: "Вся группа" }, { value: "trade", label: "Только Вектор-Торг" }],
   topic: clarificationTopics.map((label, index) => ({ value: String(index), label })),
 };
+const guideSteps = [
+  { anchor: "catalog", title: "Загрузите или откройте отчёт", text: "Перетащите файл в каталог. Отчёт появится в таблице, а его чат — в боковой панели. Нажмите на название, чтобы открыть чат." },
+  { anchor: "question", title: "Задайте вопрос", text: "Задайте вопрос своими словами об открытом отчёте. Для таблицы можно попросить показать данные или посчитать итоги." },
+  { anchor: "evidence", title: "Проверьте вывод", text: "Под ответом можно открыть исходные строки и расчёт, отметить ошибку и предложить правку." },
+  { anchor: "builder", title: "Соберите результат", text: "Выберите блоки, поправьте текст и сохраните отчёт. В сохранённом отчёте доступна выгрузка PDF." },
+];
+
+function WorkspaceGuide({ step, onStep, route }) {
+  const [anchor, setAnchor] = useState(null);
+  const item = guideSteps[step];
+  useEffect(() => {
+    if (!item) { setAnchor(null); return; }
+    const target = document.querySelector('[data-guide="' + item.anchor + '"]');
+    target?.scrollIntoView({ block: "nearest" });
+    target?.setAttribute("data-guide-active", "");
+    setAnchor(target);
+    return () => target?.removeAttribute("data-guide-active");
+  }, [item, route]);
+  return <Popover open={step !== null} onOpenChange={open => onStep(open ? 0 : null)}>
+    <PopoverTrigger render={<Button type="button" variant="outline" size="icon" aria-label="Инструкция по работе"
+      className={"fixed right-4 z-20 rounded-full bg-background shadow-sm " + (route.page === "chat" ? "bottom-40 sm:bottom-4" : "bottom-4")} />}><CircleHelp /></PopoverTrigger>
+    {item && <PopoverContent anchor={anchor?.isConnected ? anchor : undefined} side="top" align="end" sideOffset={10}>
+      <PopoverHeader>
+        <PopoverTitle>{item.title}</PopoverTitle><PopoverDescription>{item.text}</PopoverDescription>
+      </PopoverHeader>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{step + 1} из {guideSteps.length}</span>
+        <div className="flex gap-1">
+          <Button size="sm" variant="ghost" onClick={() => onStep(null)}>Закрыть</Button>
+          <Button size="sm" onClick={() => onStep(step + 1 === guideSteps.length ? null : step + 1)}>
+            {step + 1 === guideSteps.length ? "Готово" : "Далее"}
+          </Button>
+        </div>
+      </div>
+    </PopoverContent>}
+  </Popover>;
+}
 function ChatClarification({ kind, resolved, onChoose }) {
   const title = kind === "revenue" ? "Чью выручку сравнить за II и III кварталы?" : "Какой показатель вы хотите посмотреть?";
   if (resolved) return <p className="text-sm text-muted-foreground">{title}</p>;
@@ -212,46 +728,91 @@ function ChatClarification({ kind, resolved, onChoose }) {
   </Questionnaire>;
 }
 
-function ChatReply({ data, animate, onSave, children }) {
-  const [characters, setCharacters] = useState(animate ? 0 : data.text.length);
+function ChatReply({ response, animate, children, ...answerProps }) {
+  const { data } = response;
+  const editableText = response.editorial?.composition ? "" : data.text;
+  const [characters, setCharacters] = useState(animate ? 0 : editableText.length);
   useEffect(() => {
     if (!animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setCharacters(data.text.length);
+      setCharacters(editableText.length);
       return;
     }
     let cursor = 0;
-    const step = Math.max(5, Math.ceil(data.text.length / 30));
+    const step = Math.max(5, Math.ceil(editableText.length / 30));
     const timer = setInterval(() => {
-      cursor = Math.min(data.text.length, cursor + step);
+      cursor = Math.min(editableText.length, cursor + step);
       setCharacters(cursor);
-      if (cursor === data.text.length) clearInterval(timer);
+      if (cursor === editableText.length) clearInterval(timer);
     }, 35);
     return () => clearInterval(timer);
-  }, [animate, data.text]);
-  if (animate && characters < data.text.length) {
+  }, [animate, editableText]);
+  if (animate && characters < editableText.length) {
     return <div className="thread-answer" aria-busy="true">
       <h2 className="text-lg font-semibold">{data.title}</h2>
-      <p className="thread-stream text-sm leading-6" aria-hidden="true">{data.text.slice(0, characters)}</p>
+      <p className="thread-stream text-sm leading-6" aria-hidden="true">{editableText.slice(0, characters)}</p>
     </div>;
   }
-  return <><Answer embedded data={data} onSave={onSave} />{children}</>;
+  return <><Answer response={response} {...answerProps} />{children}</>;
 }
 
-// Prompt markup from the shadcn/ui Base Rhea Chat demo.
-function ChatComposer({ value, onChange, onSubmit, onAttach, onSearch }) {
+function ReportPicker({ sections, selected, onToggle, onUpload }) {
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="rounded-full rounded-bl-sm" />}>
+      <FileText data-icon="inline-start" />Выбрать отчёт<ChevronDown data-icon="inline-end" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent side="top" align="start" className="w-72">
+      <DropdownMenuGroup>
+        <DropdownMenuItem onClick={onUpload}><FileUp />Загрузить отчёт</DropdownMenuItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      {sections.length === 0 && <DropdownMenuGroup><DropdownMenuLabel>В каталоге пока нет отчётов</DropdownMenuLabel></DropdownMenuGroup>}
+      {sections.map(({ id, name, rows }, index) => <React.Fragment key={id}>
+        {index > 0 && <DropdownMenuSeparator />}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{name}</DropdownMenuLabel>
+          {rows.map(({ report, sourceName }) => {
+            const Icon = reportIcons[report.type];
+            return <DropdownMenuCheckboxItem key={report.id} checked={selected.includes(report.id)} closeOnClick onCheckedChange={() => onToggle(report)}
+              inset={Boolean(sourceName)}><Icon /><span className="truncate">{report.name}</span></DropdownMenuCheckboxItem>;
+          })}
+        </DropdownMenuGroup>
+      </React.Fragment>)}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+function ChatComposer({ value, onChange, onSubmit, onAttach, onFiles, onSearch, onVoice, onActivate, focus }) {
   const formRef = useRef(null);
+  const textarea = useRef(null);
   const menuTrigger = useRef(null);
+  const reduceMotion = useReducedMotion();
   const canSend = value.trim().length > 0;
+  useEffect(() => { if (focus) textarea.current?.focus({ preventScroll: true }); }, [focus]);
 
   function submit(event) {
     event.preventDefault();
     if (canSend) onSubmit(value.trim());
   }
 
-  return <form ref={formRef} onSubmit={submit} className="hero-composer w-full">
+  return <motion.form ref={formRef} layoutId={reduceMotion ? undefined : "workspace-composer"}
+    transition={{ layout: { duration: .42, ease: [0.2, 0.75, 0.25, 1] } }}
+    data-guide="question" onSubmit={submit} className="hero-composer w-full"
+    onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+    onDrop={event => {
+      if (!event.dataTransfer.files.length) return;
+      event.preventDefault();
+      onFiles(Array.from(event.dataTransfer.files));
+    }}>
     <InputGroup className="bg-card! opacity-100!">
       <InputGroupTextarea
+        ref={textarea}
         value={value}
+        onFocus={onActivate}
+        onPaste={event => {
+          if (!event.clipboardData.files.length) return;
+          event.preventDefault();
+          onFiles(Array.from(event.clipboardData.files));
+        }}
         onChange={event => onChange(event.target.value)}
         placeholder="Задайте вопрос по отчётам…"
         aria-label="Вопрос по отчётам"
@@ -270,7 +831,7 @@ function ChatComposer({ value, onChange, onSubmit, onAttach, onSearch }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
             <DropdownMenuGroup>
-              <DropdownMenuItem onClick={onAttach}><PaperclipIcon /> Прикрепить отчёт</DropdownMenuItem>
+              <DropdownMenuItem onClick={onAttach}><PaperclipIcon /> Добавить фото или документ</DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
@@ -278,17 +839,21 @@ function ChatComposer({ value, onChange, onSubmit, onAttach, onSearch }) {
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <InputGroupButton type="submit" variant="default" size="icon-sm" disabled={!canSend} className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+        {onVoice && <InputGroupButton type="button" variant="ghost" size="icon-sm" onClick={onVoice} aria-label="Голосовой ввод" title="Голосовой ввод"><Mic /></InputGroupButton>}
+        <InputGroupButton type="submit" variant="default" size="icon-sm" disabled={!canSend}>
           <ArrowUp />
           <span className="sr-only">Отправить вопрос</span>
         </InputGroupButton>
+        </div>
       </InputGroupAddon>
     </InputGroup>
-  </form>;
+  </motion.form>;
 }
 
 function HomeBackdrop({ theme }) {
   const [animated, setAnimated] = useState(false);
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     function sync() { setAnimated(!preference.matches && typeof WebGL2RenderingContext !== "undefined"); }
@@ -297,35 +862,38 @@ function HomeBackdrop({ theme }) {
     return () => preference.removeEventListener("change", sync);
   }, []);
 
-  return <div className="home-backdrop" aria-hidden="true">
+  return <motion.div className="home-backdrop" exit={{ opacity: 0 }}
+    transition={{ duration: reduceMotion ? 0 : .24 }} aria-hidden="true">
     <div className="hero-dots" aria-hidden="true">
       {animated && <DotGrid dotSize={1.65} gap={16} baseColor={theme === "dark" ? "#3e505f" : "#c4c4c4"}
         activeColor={theme === "dark" ? "#60a3ff" : "#777777"} proximity={164} strength={0.17}
         swell={0.6} opacity={0.88} glow={0.12} fade={0} intro={false} clickShock={false} dpr={1.25} />}
     </div>
-  </div>;
+  </motion.div>;
 }
 
-function HomePrompt({ onAsk, onAttach, onSearch }) {
-  const [query, setQuery] = useState("");
+function HomePrompt({ onActivate, onAttach, onFiles, onSearch }) {
   return <section className="home-hero" aria-labelledby="home-title">
     <div className="hero-copy">
       <h1 id="home-title">Задайте вопрос по отчётам</h1>
-      <ChatComposer value={query} onChange={setQuery} onSubmit={onAsk} onAttach={onAttach} onSearch={onSearch} />
+      <ChatComposer value="" onChange={onActivate} onSubmit={onActivate} onActivate={() => onActivate()}
+        onAttach={onAttach} onFiles={onFiles} onSearch={onSearch} />
     </div>
   </section>;
 }
 
-function WorkspaceSearch({ open, onOpenChange, reports, chats, onSelect, returnFocus }) {
+function WorkspaceSearch({ open, onOpenChange, reports, chats, reportChatTitles, onSelect, returnFocus }) {
   const [query, setQuery] = useState("");
   const inputRef = useRef(null);
   const term = normalized(query);
   const reportResults = reports.filter(report => normalized(report.name).includes(term))
-    .map(report => ({ id: report.id, title: report.name, type: types[report.type], page: "view" }));
-  const chatResults = Object.entries(chats).reverse().flatMap(([id, messages]) => {
+    .map(report => ({ id: report.id, title: report.name, type: types[report.type], page: "chat" }));
+  const chatResults = [...new Set([...Object.keys(chats), ...Object.keys(reportChatTitles)])].reverse().flatMap(id => {
+    const messages = chats[id] ?? [];
+    const title = reportChatTitles[id] ?? messages[0]?.text;
     const report = reports.find(item => item.id === id);
-    if (!messages.length || (term && ![report?.name || "", ...messages.map(message => message.text)].some(value => normalized(value).includes(term)))) return [];
-    return [{ id, title: messages[0].text, type: report?.name || "Общий чат", page: "chat" }];
+    if (!title || (term && ![title, report?.name || "", ...messages.map(message => message.text)].some(value => normalized(value).includes(term)))) return [];
+    return [{ id, title, type: report?.name || "Общий чат", page: "chat" }];
   });
   const sections = [
     { title: "Чаты", entries: term ? chatResults : chatResults.slice(0, 5), Icon: MessageSquare },
@@ -347,11 +915,11 @@ function WorkspaceSearch({ open, onOpenChange, reports, chats, onSelect, returnF
         <CommandList className="workspace-search-results max-h-none min-h-0 flex-1">
           <CommandEmpty>{term ? "Ничего не найдено." : "Пока нет чатов и отчётов."}</CommandEmpty>
           {sections.map(({ title, entries, Icon }) => entries.length > 0 && <CommandGroup key={title} heading={title}>
-            {entries.map(entry => <CommandItem key={entry.id} value={entry.page + ":" + entry.id} className="workspace-search-result"
+            {entries.map(entry => <CommandItem key={entry.id} value={title + ":" + entry.id} className="workspace-search-result"
               onSelect={() => { setQuery(""); onSelect(entry); }}>
               <Icon />
               <span className="min-w-0 flex-1 truncate">{entry.title}</span>
-              <span className="max-w-[35%] truncate text-xs text-muted-foreground">{entry.type}</span>
+              <CommandShortcut className="max-w-[35%] shrink-0 truncate tracking-normal">{entry.type}</CommandShortcut>
             </CommandItem>)}
           </CommandGroup>)}
         </CommandList>
@@ -360,46 +928,53 @@ function WorkspaceSearch({ open, onOpenChange, reports, chats, onSelect, returnF
   </Dialog>;
 }
 
-function SidebarChatActions({ title, onDelete }) {
+function SidebarChatActions({ title, onDelete, onRename, className = "" }) {
   const { isMobile } = useSidebar();
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<SidebarMenuAction showOnHover className="transition-opacity motion-reduce:transition-none" aria-label={"Действия чата: " + title} />}>
+    <DropdownMenuTrigger render={<SidebarMenuAction showOnHover className={"transition-opacity motion-reduce:transition-none " + className}
+      aria-label={"Действия чата: " + title} />}>
       <MoreHorizontal />
     </DropdownMenuTrigger>
     <DropdownMenuContent side={isMobile ? "bottom" : "right"} align={isMobile ? "end" : "start"}>
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={onDelete}><Trash2 /> Удалить чат</DropdownMenuItem>
+        {onRename && <DropdownMenuItem onClick={onRename}><Pencil />Переименовать чат</DropdownMenuItem>}
+        <DropdownMenuItem variant="destructive" onClick={onDelete}><Trash2 /> Удалить чат</DropdownMenuItem>
       </DropdownMenuGroup>
     </DropdownMenuContent>
   </DropdownMenu>;
 }
 
-function SidebarReport({ report, messages, active, onChat, onDelete }) {
+function SidebarReport({ report, title, messages, active, onChat, onDelete, onRename }) {
   const [open, setOpen] = useState(active);
   useEffect(() => { if (active) setOpen(true); }, [active]);
-  if (!messages?.length) {
-    return <SidebarMenuItem>
-      <SidebarMenuButton isActive={active} onClick={() => onChat(report.id)}>
-        <FileText /><span>{report.name}</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>;
-  }
+  const actions = <SidebarChatActions title={title} onDelete={() => onDelete(report.id, title)} onRename={() => onRename(report.id, title)} />;
+  if (!messages?.length) return <SidebarMenuItem>
+    <SidebarMenuButton isActive={active} onClick={() => onChat(report.id)} className="pr-7"><FileText /><span>{title}</span></SidebarMenuButton>
+    {actions}
+  </SidebarMenuItem>;
   return <Collapsible open={open} onOpenChange={setOpen} render={<SidebarMenuItem />}>
     <CollapsibleTrigger render={<SidebarMenuButton className="sidebar-report-trigger" />}>
-      <FileText /><span className="min-w-0 flex-1 truncate">{report.name}</span><ChevronRight className="sidebar-report-chevron" />
+      <FileText /><span className="min-w-0 flex-1 truncate">{title}</span><ChevronRight className="sidebar-report-chevron" />
     </CollapsibleTrigger>
-    <SidebarChatActions title={report.name} onDelete={() => onDelete(report.id, report.name)} />
     <CollapsibleContent>
       <SidebarMenuSub><SidebarMenuSubItem>
-        <SidebarMenuSubButton className="w-full text-left" render={<button type="button" onClick={() => onChat(report.id)} />} isActive={active}>
+        <SidebarMenuSubButton className="w-full pr-7 text-left" render={<button type="button" onClick={() => onChat(report.id)} />} isActive={active}>
           <span>{messages[0].text}</span>
         </SidebarMenuSubButton>
+        <SidebarChatActions title={title} onDelete={() => onDelete(report.id, title)} onRename={() => onRename(report.id, title)}
+          className="top-1/2 -translate-y-1/2 group-hover/menu-sub-item:opacity-100 group-focus-within/menu-sub-item:opacity-100" />
       </SidebarMenuSubItem></SidebarMenuSub>
     </CollapsibleContent>
   </Collapsible>;
 }
 
-function SidebarAccount({ isMobile }) {
+function SidebarEmptyChats() {
+  return <Empty className="items-start p-2 text-left">
+    <EmptyDescription className="text-xs">Пока нет чатов</EmptyDescription>
+  </Empty>;
+}
+
+function SidebarAccount({ isMobile, theme, onThemeChange }) {
   const accountAvatar = <Avatar className="h-8 w-8 rounded-lg">
     <AvatarImage src={profileAvatar} alt="" />
     <AvatarFallback className="rounded-lg">ФД</AvatarFallback>
@@ -434,6 +1009,12 @@ function SidebarAccount({ isMobile }) {
             <DropdownMenuItem><Bell /> Уведомления</DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuRadioGroup value={theme} onValueChange={onThemeChange} aria-label="Цветовая тема">
+            <DropdownMenuLabel>Цветовая тема</DropdownMenuLabel>
+            <DropdownMenuRadioItem value="light" closeOnClick><Sun />Светлая тема</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="dark" closeOnClick><Moon />Тёмная тема</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuGroup><DropdownMenuItem><LogOut /> Выйти</DropdownMenuItem></DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -441,7 +1022,7 @@ function SidebarAccount({ isMobile }) {
   </SidebarFooter>;
 }
 
-function VectorSidebar({ reports, chats, route, onCatalog, onNewChat, onChat, onSearch, onDelete }) {
+function VectorSidebar({ reports, chats, reportChatTitles, route, onCatalog, onNewChat, onChat, onSearch, onDelete, onRename, theme, onThemeChange }) {
   const { isMobile, state, toggleSidebar } = useSidebar();
   const compact = state === "collapsed" && !isMobile;
   const brandRef = useRef(null);
@@ -456,7 +1037,10 @@ function VectorSidebar({ reports, chats, route, onCatalog, onNewChat, onChat, on
     focusAfterToggle.current = true;
     toggleSidebar();
   }
-  const recent = Object.entries(chats).filter(([key, messages]) => (key.startsWith("chat-") || key === "general") && messages.length).slice(-5).reverse();
+  const recent = Object.entries(chats)
+    .filter(([key, messages]) => (key.startsWith("chat-") || key === "general") && messages.length)
+    .reverse();
+  const reportChats = reports.filter(report => reportChatTitles[report.id] || chats[report.id]?.length);
   const active = route.page === "chat" ? route.id : "";
   const primaryActionClass = "group-data-[collapsible=icon]:mx-auto";
   return <Sidebar variant="floating" collapsible="icon" className="vector-sidebar">
@@ -474,7 +1058,7 @@ function VectorSidebar({ reports, chats, route, onCatalog, onNewChat, onChat, on
           </Button>}
       </div>
     </SidebarHeader>
-    <SidebarContent>
+    <SidebarContent className="overscroll-contain">
       <SidebarGroup><SidebarMenu>
         <SidebarMenuItem><SidebarMenuButton className={primaryActionClass} tooltip="Новый чат" aria-label="Новый чат" onClick={onNewChat}><Plus /><span className="sidebar-label">Новый чат</span></SidebarMenuButton></SidebarMenuItem>
         <SidebarMenuItem><SidebarMenuButton className={primaryActionClass} tooltip="Поиск" aria-label="Поиск по чатам и отчётам" aria-haspopup="dialog" onClick={event => onSearch(event.currentTarget)}><Search /><span className="sidebar-label">Поиск</span></SidebarMenuButton></SidebarMenuItem>
@@ -482,21 +1066,22 @@ function VectorSidebar({ reports, chats, route, onCatalog, onNewChat, onChat, on
       </SidebarMenu></SidebarGroup>
       <SidebarGroup className="group-data-[collapsible=icon]:hidden">
         <SidebarGroupLabel>Чаты по отчётам</SidebarGroupLabel>
-        <SidebarGroupContent><SidebarMenu>
-          {reports.map(report => <SidebarReport key={report.id} report={report} messages={chats[report.id]} active={active === report.id} onChat={onChat} onDelete={onDelete} />)}
-        </SidebarMenu></SidebarGroupContent>
+        <SidebarGroupContent>{reportChats.length ? <SidebarMenu>
+          {reportChats.map(report => <SidebarReport key={report.id} report={report} title={reportChatTitles[report.id] ?? report.name}
+            messages={chats[report.id]} active={active === report.id} onChat={onChat} onDelete={onDelete} onRename={onRename} />)}
+        </SidebarMenu> : <SidebarEmptyChats />}</SidebarGroupContent>
       </SidebarGroup>
-      {recent.length > 0 && <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+      <SidebarGroup className="group-data-[collapsible=icon]:hidden">
         <SidebarGroupLabel>Недавние чаты</SidebarGroupLabel>
-        <SidebarGroupContent><SidebarMenu>
+        <SidebarGroupContent>{recent.length ? <SidebarMenu>
           {recent.map(([id, messages]) => <SidebarMenuItem key={id}>
             <SidebarMenuButton isActive={active === id} onClick={() => onChat(id)}><MessageSquare /><span>{messages[0].text}</span></SidebarMenuButton>
             <SidebarChatActions title={messages[0].text} onDelete={() => onDelete(id, messages[0].text)} />
           </SidebarMenuItem>)}
-        </SidebarMenu></SidebarGroupContent>
-      </SidebarGroup>}
+        </SidebarMenu> : <SidebarEmptyChats />}</SidebarGroupContent>
+      </SidebarGroup>
     </SidebarContent>
-    <SidebarAccount isMobile={isMobile} />
+    <SidebarAccount isMobile={isMobile} theme={theme} onThemeChange={onThemeChange} />
   </Sidebar>;
 }
 
@@ -505,26 +1090,60 @@ function App() {
   const reports = workspace.reports ?? starter;
   const folders = workspace.folders ?? groups;
   const chats = workspace.chats ?? {};
+  const reportChatTitles = workspace.reportChatTitles ?? {};
   const theme = workspace.theme === "light" ? "light" : "dark";
   const [route, setRoute] = useState({ page: "catalog" });
-  const [group, setGroup] = useState(null);
-  const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
-  const [layout, setLayout] = useState("list");
+  const [collapsedReportIds, setCollapsedReportIds] = useState(() => new Set());
+  const [selectedReportIds, setSelectedReportIds] = useState(() => new Set());
   const [modal, setModal] = useState(null);
+  const [panel, setPanel] = useState(null);
+  const [reportDraft, setReportDraft] = useState(null);
+  const [tourStep, setTourStep] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [narrowWorkspace, setNarrowWorkspace] = useState(() => window.matchMedia("(max-width: 1440px)").matches);
+  const [splitWorkspace, setSplitWorkspace] = useState(() => window.matchMedia("(min-width: 900px)").matches);
+  const panelTrigger = useRef(null);
+  const panelSize = useRef("36%");
+  const reportContextTrigger = useRef(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchTrigger = useRef(null);
   const noticeId = useRef(null);
   const [draft, setDraft] = useState("");
+  const [photo, setPhoto] = useState(null);
   const [streamId, setStreamId] = useState(null);
-  const [dropTarget, setDropTarget] = useState(null);
+  const [readingId, setReadingId] = useState(null);
+  const speech = useRef(null);
+  const [dropTarget, setDropTarget] = useState(false);
   const fileInput = useRef(null);
-  const fileGroup = useRef(null);
-  const dragged = useRef(null);
+  const fileTarget = useRef({});
   const getReport = id => reports.find(report => report.id === id);
-  const getFolder = id => folders.find(folder => folder.id === id);
+  const getReportSource = id => getReport(id) ?? workspace.retainedReportSources?.[id];
+  function reportGroup(report) {
+    const visited = new Set();
+    for (let item = report; item && !visited.has(item.id); item = getReport(sourceReportId(item))) {
+      if (item.group || item.type !== "saved" || item.inheritGroup === false) return item.group ?? null;
+      visited.add(item.id);
+    }
+    return null;
+  }
   const currentReport = getReport(route.id);
   const messages = route.page === "chat" ? chats[route.id] ?? [] : [];
+  const chosenIds = workspace.chatContexts?.[route.id];
+  const selectedIds = chosenIds ?? (currentReport ? [currentReport.id] : []);
+  const selectedReports = selectedIds.map(getReport).filter(Boolean);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1440px)");
+    const split = window.matchMedia("(min-width: 900px)");
+    function sync() { setNarrowWorkspace(media.matches); setSplitWorkspace(split.matches); }
+    media.addEventListener("change", sync);
+    split.addEventListener("change", sync);
+    return () => {
+      media.removeEventListener("change", sync);
+      split.removeEventListener("change", sync);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -550,44 +1169,90 @@ function App() {
       title: notice.text,
       timeout: 8000,
       actionProps: notice.id ? {
-        children: notice.page === "chat" ? "Начать чат" : "Открыть отчёт",
+        children: notice.actionLabel ?? "Открыть отчёт",
         onClick: () => navigate(notice.page, notice.id),
       } : undefined,
     }) : null;
   }
-  function navigate(page, id) { setRoute({ page, id }); setDraft(""); setStreamId(null); setNotice(null); window.scrollTo(0, 0); }
-  function resetFilters() { setFilter("all"); setQuery(""); }
-  function catalog() { resetFilters(); setGroup(null); navigate("catalog"); }
+  function navigate(page, id, focusComposer = false) {
+    stopReading();
+    setRoute({ page, id, focusComposer });
+    setDraft(""); setStreamId(null); setPanel(null); setReportDraft(null); setNotice(null); window.scrollTo(0, 0);
+  }
+  function catalog() { setQuery(""); navigate("catalog"); }
   function newChat() { navigate("chat", "chat-" + idFor()); }
   function openSearch(trigger) { searchTrigger.current = trigger; setSearchOpen(true); }
-  function browseFiles(folder = group) { fileGroup.current = folder; fileInput.current.click(); }
+  function browseFiles(folder = null, chatId, reportOnly = !chatId) {
+    fileTarget.current = { folder, chatId, reportOnly };
+    fileInput.current.accept = [...reportExtensions, ...(!reportOnly ? Object.keys(photoTypes) : [])].map(ext => "." + ext).join(",");
+    fileInput.current.click();
+  }
   function patch(change) { update(previous => typeof change === "function" ? { ...previous, ...change(previous) } : { ...previous, ...change }); }
   function updateReports(change) { patch(previous => ({ reports: change(previous.reports ?? starter) })); }
-  function moveReport(id, target) {
-    updateReports(items => items.map(report => report.id === id ? { ...report, group: target } : report));
-    setNotice({ text: target ? "Отчёт перемещён." : "Отчёт убран из группы." });
+  function toggleReportContext(report) {
+    const id = report.id;
+    const entry = attachmentEntry([report]);
+    patch(previous => {
+      const current = previous.chatContexts?.[route.id] ?? (currentReport ? [currentReport.id] : []);
+      const alreadySelected = current.includes(id);
+      const next = alreadySelected ? current.filter(value => value !== id) : [...current, id];
+      return {
+        chatContexts: { ...previous.chatContexts, [route.id]: next },
+        ...(alreadySelected ? {} : { chats: { ...previous.chats, [route.id]: [...(previous.chats?.[route.id] ?? []), entry] } }),
+      };
+    });
   }
-  function startGroup(ids = []) { setModal({ kind: "group", ids, name: "" }); }
-  function changeGroup(id) { setGroup(id); }
-  async function importFiles(files, target) {
+  function attachmentEntry(files) {
+    return {
+      id: idFor(), askedAt: Date.now(), attachmentIds: files.map(file => file.id),
+      text: files.map(file => file.name).join(", "),
+    };
+  }
+  async function importFiles(files, target, chatId, reportOnly = !chatId) {
     const additions = [];
+    const photos = [];
     for (const file of files) {
-      const extension = file.name.split(".").at(-1).toLowerCase();
-      if (!file.size || !allowed.includes(extension)) continue;
+      const extension = extensionOf(file.name);
+      const imageType = !reportOnly && Object.hasOwn(photoTypes, extension) ? photoTypes[extension] : null;
+      if (!file.size || (!imageType && !reportExtensions.includes(extension))) continue;
       const id = idFor();
-      const report = { id, filename: file.name, name: file.name.slice(0, -(extension.length + 1)), period: "—", type: "imported", group: target };
+      const report = { id, filename: file.name, name: file.name.slice(0, -(extension.length + 1)).trim() || file.name, period: "—", type: "imported", group: target };
       filesInSession.set(id, file);
       await fileAccess(id, file);
+      if (imageType) {
+        photos.push({ id, name: report.name, filename: file.name, imageType });
+        continue;
+      }
       if (["csv", "tsv", "txt"].includes(extension) && file.size <= 5 * 1024 * 1024) {
         try { report.sample = await inspectFile(file, extension); } catch { /* Keep the original file as an attachment. */ }
       }
       additions.push(report);
     }
-    if (!additions.length) { setNotice({ text: "Выберите непустые файлы CSV, TSV, TXT, PDF или XLSX." }); return; }
-    updateReports(items => [...additions, ...items]);
-    navigate("catalog");
-    setGroup(target);
-    resetFilters();
+    if (!additions.length && !photos.length) {
+      setNotice({ text: reportOnly ? "Выберите поддерживаемый документ или таблицу." : "Выберите поддерживаемое фото, документ или таблицу." });
+      return;
+    }
+    const newChatTitles = Object.fromEntries(additions.map(report => [report.id, report.name]));
+    if (chatId) {
+      const entry = attachmentEntry([...additions, ...photos]);
+      patch(previous => {
+        const ids = previous.chatContexts?.[chatId] ?? (getReport(chatId) ? [chatId] : []);
+        return {
+          reports: [...additions, ...(previous.reports ?? starter)],
+          reportChatTitles: { ...previous.reportChatTitles, ...newChatTitles },
+          chatFiles: { ...previous.chatFiles, ...Object.fromEntries(photos.map(photo => [photo.id, photo])) },
+          chatContexts: { ...previous.chatContexts, [chatId]: [...ids, ...additions.map(report => report.id)] },
+          chats: { ...previous.chats, [chatId]: [...(previous.chats?.[chatId] ?? []), entry] },
+        };
+      });
+      if (entry.attachmentIds.length < files.length) setNotice({ text: "Пустые файлы и неподдерживаемые форматы пропущены." });
+      return;
+    }
+    patch(previous => ({
+      reports: [...additions, ...(previous.reports ?? starter)],
+      reportChatTitles: { ...previous.reportChatTitles, ...newChatTitles },
+    }));
+    setQuery("");
     setNotice({ text: "Добавлено файлов: " + additions.length + (additions.length < files.length ? ". Часть файлов пропущена." : "."), id: additions.length === 1 ? additions[0].id : null, page: "chat" });
   }
   async function download(report) {
@@ -601,17 +1266,45 @@ function App() {
   function recordQuestion(chatId, value, answer, scope) {
     const text = value.trim();
     if (!text) return;
-    const entry = { id: idFor(), text };
+    const report = getReport(chatId);
+    const chosen = workspace.chatContexts?.[chatId];
+    const contextIds = chosen ?? (report ? [report.id] : []);
+    const context = contextIds.map(getReport).filter(Boolean);
+    const now = Date.now();
+    const entry = { id: idFor(), text, contextIds, askedAt: now, answeredAt: now };
     const previous = chats[chatId]?.at(-1);
-    if (getReport(chatId)?.type === "imported") entry.fileMode = /итог|сумм|сколько/i.test(text) ? "totals" : "preview";
-    else if (scope || (/^(только|по).*торг/i.test(text) && (previous?.answer === 2 || previous?.clarification === "revenue"))) { entry.answer = 2; entry.scope = "trade"; }
-    else {
-      entry.answer = answer ?? dominantQuestion(text);
-      if (entry.answer === 2 && /только.*торг/i.test(text)) entry.scope = "trade";
-      if (clarificationsEnabled && answer === undefined && entry.answer === 2 && !entry.scope && !/сравн|квартал|рост|групп|торг/i.test(text)) {
+    const resolvesRevenue = previous?.clarification === "revenue" && /групп|торг/i.test(text);
+    const fileIds = [...new Set(context.map(item => item.type === "imported" ? item.id : item.fileReportId).filter(Boolean))];
+    const wantsSummary = /сводк|кратко.*отч[её]т/i.test(text);
+    const topic = scope || resolvesRevenue || (/^(только|по).*торг/i.test(text) && previous?.answer === 2)
+      ? 2 : answer ?? dominantQuestion(text);
+    const candidates = context.filter(item => item.answer === topic && item.answer !== undefined);
+    const fileOnly = fileIds.length && context.every(item => item.type === "imported" || item.fileReportId);
+    const fileQuestion = /строк|столбц|покажи.*данн|сумм.*файл|итоги/i.test(text);
+    const greeting = /^(привет|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро)[\s!?.]*$/i.test(text);
+    if (greeting) {
+      entry.greeting = true;
+    } else if (wantsSummary && context.length) {
+      entry.summaryReportIds = contextIds;
+    } else if (fileIds.length && (fileOnly || !candidates.length) && fileQuestion) {
+      entry.fileMode = /итог|сумм|сколько/i.test(text) ? "totals" : "preview";
+      entry.fileReportIds = fileIds;
+    } else if (fileOnly) {
+      entry.fileContextOnly = true;
+    } else if (reports.length === 0 || (chosen?.length && !candidates.length)) {
+      entry.noContextMatch = true;
+    } else {
+      entry.answer = topic;
+      const trade = scope === "trade" || /^(только|по).*торг/i.test(text) || (resolvesRevenue && /торг/i.test(text))
+        || (candidates.length > 0 && candidates.every(item => item.scope === "trade"));
+      if (entry.answer === 2 && trade) entry.scope = "trade";
+      const source = candidates.find(item => (item.scope === "trade") === (entry.scope === "trade"))
+        ?? (context.length === 1 && context[0].answer === entry.answer ? context[0] : undefined);
+      entry.analysisReportId = source?.id;
+      if (answer === undefined && entry.answer === 2 && !entry.scope && !/групп|торг/i.test(text)) {
         entry.clarification = "revenue";
         delete entry.answer;
-      } else if (clarificationsEnabled && entry.answer === undefined) entry.clarification = "topic";
+      }
     }
     setStreamId(entry.id);
     patch(previous => ({ chats: { ...previous.chats, [chatId]: [...(previous.chats?.[chatId] ?? []), entry] } }));
@@ -620,326 +1313,670 @@ function App() {
     recordQuestion(route.id, value, answer, scope);
     setDraft("");
   }
-  function askFromHome(value) {
+  function openChatFromHome(value = "", files) {
     const id = "chat-" + idFor();
-    navigate("chat", id);
-    recordQuestion(id, value);
+    navigate("chat", id, true);
+    setDraft(value);
+    if (files) void importFiles(files, null, id);
+    return id;
   }
   function deleteChat() {
     const { id } = modal;
     patch(previous => {
       const nextChats = { ...previous.chats };
+      const nextContexts = { ...previous.chatContexts };
+      const nextTitles = { ...previous.reportChatTitles };
       delete nextChats[id];
-      return { chats: nextChats };
+      delete nextContexts[id];
+      delete nextTitles[id];
+      return { chats: nextChats, chatContexts: nextContexts, reportChatTitles: nextTitles };
     });
     if (route.page === "chat" && route.id === id) {
-      if (getReport(id)) navigate("view", id);
+      if (getReport(id)) navigate("chat", id);
       else newChat();
     }
     setModal(null);
     setNotice({ text: "Чат удалён." });
   }
+  function deleteReports() {
+    const ids = new Set(modal.ids);
+    const removed = reports.filter(report => ids.has(report.id));
+    setModal(null);
+    if (!removed.length) return;
+    const changes = removeReports(workspace, ids);
+    patch(previous => removeReports(previous, ids));
+    setSelectedReportIds(previous => new Set([...previous].filter(id => !ids.has(id))));
+    if (ids.has(route.id)) catalog();
+    if (ids.has(panel?.reportId) || ids.has(panel?.source?.id)) closeReportPanel();
+    setNotice({ text: removed.length === 1 ? "Отчёт удалён." : "Выбранные отчёты удалены." });
+    const files = removed.filter(report => report.type === "imported" && !changes.retainedReportSources[report.id]);
+    void Promise.allSettled(files.map(report => removeFile(report.id))).then(results => {
+      if (results.some(result => result.status === "rejected")) {
+        setNotice({ text: "Отчёты удалены из каталога. Некоторые файлы остались в локальном хранилище браузера." });
+      }
+    });
+  }
+  function reportResponse(report) {
+    const source = getReportSource(report.fileReportId) ?? report;
+    return {
+      key: "report:" + report.id,
+      reportId: report.id,
+      timestamp: report.savedAt,
+      source: getReport(sourceReportId(source)) ?? source,
+      data: report.type === "imported" || report.fileReportId ? importAnswer(source, report.fileMode ?? "preview") : answerData(report.answer, report.scope),
+      answer: report.answer,
+      scope: report.scope,
+      fileReportId: report.type === "imported" || report.fileReportId ? source.id : undefined,
+      fileMode: report.fileMode,
+      editorial: report.editorial,
+      name: report.name,
+      existingId: report.type === "saved" ? report.id : undefined,
+    };
+  }
+  function entryResponses(entry, key) {
+    if (entry.summaryReportIds) {
+      return entry.summaryReportIds.map(getReport).filter(Boolean).map(report => ({
+        ...reportResponse(report),
+        key: key + ":" + report.id,
+        name: report.name + " — сводка",
+        existingId: undefined,
+      }));
+    }
+    if (entry.fileMode) {
+      const fileReports = (entry.fileReportIds ?? [route.id]).map(getReport).filter(Boolean);
+      return fileReports.map(report => ({
+        key: key + ":" + report.id,
+        source: report,
+        data: importAnswer(report, entry.fileMode),
+        fileReportId: report.id,
+        fileMode: entry.fileMode,
+        name: report.name + " — разбор",
+      }));
+    }
+    if (entry.answer === undefined) return [];
+    const analysisReport = getReport(entry.analysisReportId);
+    const source = getReport(sourceReportId(analysisReport)) ?? analysisReport;
+    return [{
+      key, source, answer: entry.answer, scope: entry.scope,
+      data: answerData(entry.answer, entry.scope),
+      name: entry.scope === "trade" ? "Выручка Вектор-Торг" : reportNames[entry.answer],
+    }];
+  }
+  function showReportPanel(trigger, mode, response, entry) {
+    panelTrigger.current = trigger;
+    setPanel({ ...response, mode, entry });
+  }
+  function changeGuideStep(step) {
+    if (step === 0 && route.page !== "catalog") catalog();
+    if (step === 1 && route.page === "catalog") {
+      const sample = getReport("revenue") ?? reports[0];
+      if (sample) navigate("chat", sample.id);
+    }
+    setTourStep(step);
+  }
+  function openReportBuilder(trigger, response, block, entry) {
+    setReportDraft(previous => {
+      if (previous) {
+        return block && !previous.blocks.some(item => item.id === block.id)
+          ? { ...previous, blocks: [...previous.blocks, block] } : previous;
+      }
+      const blocks = response.existingId ? responseBlocks(response) : block ? [block] : [];
+      return {
+        name: response.existingId ? response.name : (response.name + " — разбор").slice(0, 90),
+        parentId: response.existingId ? sourceReportId(getReport(response.existingId)) ?? ""
+          : currentReport?.id ?? response.source?.id ?? "",
+        base: { ...response, entry },
+        blocks,
+      };
+    });
+    showReportPanel(trigger, "edit", { key: "report-builder" });
+  }
+  function updateReportDraft(change) {
+    setReportDraft(previous => previous ? { ...previous, ...change } : previous);
+  }
+  function addReportBlock(block) {
+    setReportDraft(previous => previous && !previous.blocks.some(item => item.id === block.id)
+      ? { ...previous, blocks: [...previous.blocks, block] } : previous);
+  }
+  function closeReportPanel() {
+    setPanel(null);
+    if (splitWorkspace) requestAnimationFrame(() => {
+      if (panelTrigger.current?.isConnected) panelTrigger.current.focus({ preventScroll: true });
+    });
+  }
+  function saveReportResponse(response, name, editorial, parentId) {
+    if (!name || (editorial && !editorial.title)) return;
+    const parent = getReport(parentId);
+    const byId = new Map(reports.map(report => [report.id, report]));
+    const sourceId = parent && !isReportDescendant(parent, response.existingId, byId) ? parent.id : undefined;
+    if (response.existingId) {
+      updateReports(items => items.map(report => report.id === response.existingId ? { ...report, name, editorial,
+        ...(sourceReportId(report) !== sourceId ? { sourceReportId: sourceId ?? null, group: null, inheritGroup: true } : {}),
+      } : report));
+      closeReportPanel();
+      setNotice({ text: "Изменения сохранены." });
+      return;
+    }
+    const id = idFor();
+    updateReports(items => [{
+      id, name, type: "saved", group: null,
+      sourceReportId: sourceId,
+      period: [1, 2].includes(response.answer) ? "II–III кварталы 2026" : response.fileReportId ? response.source?.period ?? "—" : period,
+      answer: response.answer, scope: response.scope, question: response.entry?.text,
+      fileReportId: response.fileReportId, fileMode: response.fileMode, editorial, savedAt: Date.now(),
+    }, ...items]);
+    closeReportPanel();
+    setNotice({ text: "Отчёт сохранён.", id, page: "chat" });
+  }
+  function saveReportDraft() {
+    const { name, base, blocks, parentId } = reportDraft;
+    const firstText = blocks.find(block => block.kind === "text");
+    const title = firstText?.data.title?.trim() || firstText?.data.text?.trim().slice(0, 180) || name.trim();
+    const editorial = {
+      title,
+      composition: blocks.map(({ kind, data, origin, edited }, index) => ({ id: index, kind, data, origin, edited })),
+    };
+    saveReportResponse(base, name.trim(), editorial, parentId);
+    setReportDraft(null);
+  }
+  async function exportReport(report) {
+    try {
+      const { name, savedAt } = report;
+      await downloadReportPdf({
+        name, date: savedAt ? answerDate.format(savedAt) : report.period,
+        linkedName: getReport(sourceReportId(report))?.name,
+        blocks: responseBlocks(reportResponse(report)).map(block => ({
+          ...block,
+          sourceName: getReport(block.origin.fileReportId ?? block.origin.sourceId)?.name
+            ?? (block.origin.answer !== undefined ? "Исходная сводка задания" : undefined),
+        })),
+      });
+    } catch { setNotice({ text: "Не удалось подготовить PDF." }); }
+  }
+  async function copyChatText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ text: "Скопировано." });
+    } catch {
+      setNotice({ text: "Браузер не разрешил копирование. Текст ответа можно выделить вручную." });
+    }
+  }
+  function stopReading() {
+    if (!speech.current) return;
+    speech.current = null;
+    window.speechSynthesis.cancel();
+    setReadingId(null);
+  }
+  function readReply(key, text) {
+    const wasReading = speech.current?.key === key;
+    stopReading();
+    if (wasReading) return;
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      setNotice({ text: "Озвучивание недоступно в этом браузере." });
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "ru-RU";
+    const russian = window.speechSynthesis.getVoices().find(voice => voice.localService && /^ru\b/i.test(voice.lang));
+    if (russian) utterance.voice = russian;
+    speech.current = { key, utterance };
+    setReadingId(key);
+    const finish = () => {
+      if (speech.current?.utterance !== utterance) return false;
+      speech.current = null;
+      setReadingId(null);
+      return true;
+    };
+    utterance.onend = finish;
+    utterance.onerror = () => { if (finish()) setNotice({ text: "Браузер не смог озвучить ответ." }); };
+    window.speechSynthesis.speak(utterance);
+  }
+  function rateReply(entryId, key, value) {
+    const chatId = route.id;
+    patch(previous => {
+      const currentHistory = previous.chats?.[chatId];
+      if (!currentHistory) return {};
+      const history = currentHistory.map((item, index) => {
+        if ((item.id || chatId + ":" + index) !== entryId) return item;
+        const ratings = { ...item.ratings };
+        if (ratings[key] === value) delete ratings[key];
+        else ratings[key] = value;
+        return { ...item, ratings };
+      });
+      return { chats: { ...previous.chats, [chatId]: history } };
+    });
+  }
+  function blockSource(block) {
+    const { id: key, kind, origin } = block;
+    const source = getReport(origin.sourceId);
+    const file = getReportSource(origin.fileReportId);
+    const sourceData = file ? importAnswer(file, origin.fileMode ?? "preview")
+      : origin.answer !== undefined ? answerData(origin.answer, origin.scope) : null;
+    return sourceData && {
+      ...origin, key, kind, data: sourceData, source: file ?? source, edited: block.edited, block,
+    };
+  }
+  function replyToolbar(responses, entry, entryId, canAssemble = true) {
+    const response = responses[0];
+    const key = entryId ?? response.key;
+    const blocks = responses.flatMap(responseBlocks);
+    const text = blocks.map(blockText).filter(Boolean).join("\n\n");
+    const sourceGroups = new Map();
+    for (const source of blocks.map(blockSource).filter(Boolean)) {
+      const id = JSON.stringify([source.source?.id, source.answer, source.scope, source.fileMode]);
+      if (!sourceGroups.has(id) || source.edited) sourceGroups.set(id, source);
+    }
+    const sources = [...sourceGroups.values()];
+    const ratingKey = entry ? response.key : response.reportId;
+    function rate(value) {
+      if (entry) {
+        rateReply(entryId, ratingKey, value);
+        return;
+      }
+      patch(previous => {
+        const reportRatings = { ...previous.reportRatings };
+        if (reportRatings[ratingKey] === value) delete reportRatings[ratingKey];
+        else reportRatings[ratingKey] = value;
+        return { reportRatings };
+      });
+    }
+    const rating = entry ? entry.ratings?.[ratingKey] : workspace.reportRatings?.[ratingKey];
+    return <ReplyToolbar timestamp={entry?.answeredAt ?? response.timestamp} rating={rating} reading={readingId === key}
+      onCopy={() => copyChatText(text)}
+      onRate={rate} onSpeak={() => readReply(key, text)}
+      onSources={sources.length ? event => showReportPanel(event.currentTarget, "sources", {
+        ...sources[0], sources, reviewKey: key, response,
+      }, entry) : undefined}
+      onEdit={canAssemble ? event => openReportBuilder(event.currentTarget, response, undefined, entry) : undefined}
+      editLabel={response.existingId ? "Редактировать отчёт" : "В отчёт"} />;
+  }
   function finishDialog(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name") ?? "").trim();
-    if (modal.kind !== "move" && !name) return;
-    if (modal.kind === "group") {
-      const id = idFor();
-      patch(previous => ({
-        folders: [...(previous.folders ?? groups), { id, name }],
-        reports: (previous.reports ?? starter).map(report => modal.ids.includes(report.id) ? { ...report, group: id } : report),
-      }));
-      setGroup(id); resetFilters(); setNotice({ text: "Группа создана." });
-    } else if (modal.kind === "rename") {
-      patch(previous => ({ folders: (previous.folders ?? groups).map(folder => folder.id === modal.id ? { ...folder, name } : folder) }));
-    } else if (modal.kind === "move") {
-      moveReport(modal.id, data.get("folder"));
-    } else {
-      const entry = modal.entry;
-      const id = idFor();
-      updateReports(items => [{
-        id, name, type: "saved", group: currentReport?.group ?? null,
-        sourceReportId: sourceReportId(currentReport),
-        period: [1, 2].includes(entry.answer) ? "II–III кварталы 2026" : period,
-        answer: entry.answer, scope: entry.scope, question: entry.text,
-      }, ...items]);
-      setNotice({ text: "Отчёт сохранён.", id, page: "view" });
-    }
+    if (!name || modal.kind !== "renameChat") return;
+    patch(previous => ({ reportChatTitles: { ...previous.reportChatTitles, [modal.id]: name } }));
     setModal(null);
+    setNotice({ text: "Чат переименован." });
   }
   function reportMenu(report) {
     return [
       [
-        ["Открыть отчёт", FileText, () => navigate("view", report.id)],
-        ["Чат по отчёту", MessageSquare, () => navigate("chat", report.id)],
+        ["Открыть отчёт", FileText, () => navigate("chat", report.id)],
       ],
       [
-        ["Создать группу", FolderPlus, () => startGroup([report.id])],
-        ...(folders.length ? [["Переместить в группу", FolderInput, () => setModal({ kind: "move", id: report.id })]] : []),
+        ["Удалить отчёт", Trash2, () => setModal({ kind: "deleteReport", ids: [report.id], name: report.name }), "destructive"],
       ],
-      ...(report.group ? [[["Убрать из группы", FolderMinus, () => moveReport(report.id, null)]]] : []),
     ];
   }
-  function dropOn(event, target, type) {
-    if (!dragged.current || dragged.current === target) return;
-    event.preventDefault(); event.stopPropagation();
-    const from = dragged.current;
-    dragged.current = null; setDropTarget(null);
-    if (type === "folder") moveReport(from, target);
-    else startGroup([from, target]);
+  const visible = reports.filter(report => normalized(report.name).includes(normalized(query)));
+  const searching = Boolean(query.trim());
+  const tableReports = reportRows(visible, reports, true, collapsedReportIds, searching);
+  const selectedTableReports = tableReports.filter(({ report }) => selectedReportIds.has(report.id));
+  const allReportsSelected = tableReports.length > 0 && selectedTableReports.length === tableReports.length;
+  function selectReport(id, checked) {
+    setSelectedReportIds(previous => {
+      const next = new Set(previous);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
-  function dragProps(id, type) {
-    return {
-      onDragOver(event) { if (dragged.current && dragged.current !== id) { event.preventDefault(); setDropTarget(id); } },
-      onDragLeave(event) { if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null); },
-      onDrop(event) { dropOn(event, id, type); },
-      ...(type === "report" && {
-        draggable: true,
-        onDragStart(event) { dragged.current = id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", id); },
-        onDragEnd() { dragged.current = null; setDropTarget(null); },
-      }),
-    };
+  function toggleReportChildren(id) {
+    const next = new Set(collapsedReportIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setCollapsedReportIds(next);
+    if (selectedReportIds.size) {
+      const visibleIds = new Set(reportRows(visible, reports, true, next, searching).map(({ report }) => report.id));
+      setSelectedReportIds(previous => new Set([...previous].filter(reportId => visibleIds.has(reportId))));
+    }
   }
-
-  const matching = reports.filter(report => (filter === "all" || report.type === filter) && normalized(report.name).includes(normalized(query)));
-  const visible = matching.filter(report => !group || report.group === group);
-  const tableReports = layout === "list" ? reportRows(visible, reports) : [];
-  const folderOverview = layout === "folders" && !group;
-  const reportCards = folderOverview ? visible.filter(report => !getFolder(report.group)) : visible;
-  const visibleFolders = folderOverview ? folders
-    .map(folder => ({ ...folder, count: matching.filter(report => report.group === folder.id).length }))
-    .filter(folder => folder.count > 0 || (filter === "all" && (!query.trim() || normalized(folder.name).includes(normalized(query))))) : [];
-  const modalTitles = { group: "Создать группу", rename: "Переименовать группу", move: "Переместить в группу", save: "Сохранить как отчёт", deleteChat: "Удалить чат?" };
+  const batchDelete = modal?.kind === "deleteReport" && modal.ids.length > 1;
+  const modalTitles = { renameChat: "Переименовать чат", deleteChat: "Удалить чат?", deleteReport: batchDelete ? "Удалить выбранные отчёты?" : "Удалить отчёт?" };
   const imported = currentReport?.type === "imported";
-  const composer = <div className="chat-column chat-dock"><ChatComposer value={draft} onChange={setDraft}
-    onSubmit={value => {
-      if (route.page === "view") navigate("chat", route.id);
-      ask(value);
-    }} onAttach={() => browseFiles(currentReport?.group ?? null)} onSearch={openSearch} /></div>;
+  const detail = route.page === "chat" && currentReport ? reportResponse(currentReport) : null;
+  const chatEntries = messages.map((entry, index) => {
+    const id = entry.id || route.id + ":" + index;
+    return { entry, id, responses: entryResponses(entry, id) };
+  });
+  const reportResponses = [...(detail ? [detail] : []),
+    ...chatEntries.flatMap(({ entry, responses }) => responses.map(response => ({ ...response, entry })))];
+  const candidates = reportResponses.flatMap(response => responseBlocks(response).map(block => ({
+    ...block, label: response.entry?.summaryReportIds ? response.name
+      : response.entry?.text ?? response.name,
+  })));
+  const builderBase = detail ?? reportResponses.at(-1);
+  const assembling = panel?.mode === "edit";
+  const inlinePanel = Boolean(panel && splitWorkspace);
+  const parentsById = new Map(reports.map(report => [report.id, report]));
+  const recentSaved = reports.filter(report => report.type === "saved")
+    .sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0)).slice(0, 5);
+  const reviewId = panel?.reviewKey && panel.reviewKey + "/" + panel.key;
+  const reportPanel = panel && <ReportPanel key={panel.mode + ":" + (panel.reviewKey ?? panel.key)}
+    panel={panel} inline={inlinePanel} onClose={closeReportPanel} returnFocus={panelTrigger}
+    builder={assembling && reportDraft && <ReportBuilder draft={reportDraft} candidates={candidates}
+      parents={reports.filter(report => !isReportDescendant(report, reportDraft.base.existingId, parentsById))}
+      savedReports={recentSaved} onPreview={(trigger, report) => showReportPanel(trigger, "preview", reportResponse(report))}
+      onChange={updateReportDraft} onAdd={addReportBlock} onSave={saveReportDraft} />} onDownload={download}
+    onExport={id => void exportReport(getReport(id))}
+    onResume={reportDraft ? event => openReportBuilder(event.currentTarget, reportDraft.base) : undefined}
+    onSelectSource={id => setPanel(current => {
+      const source = current.sources.find(item => item.key === id);
+      return source ? { ...current, ...source } : current;
+    })}
+    review={workspace.reviews?.[reviewId]} onSaveReview={review => {
+      patch(previous => ({ reviews: { ...previous.reviews, [reviewId]: review } }));
+    }}
+    onUseCorrection={(trigger, block) => openReportBuilder(trigger, { ...panel.response, existingId: undefined }, block, panel.entry)} />;
+  const extraContext = selectedReports.filter(report => report.id !== currentReport?.id);
+  const pickerRows = route.page === "catalog" ? [] : reportRows(reports, reports, true, new Set(), false);
+  const pickerSections = [...folders, { id: null, name: "Без раздела" }]
+    .map(section => ({ ...section, rows: pickerRows.filter(({ report }) => (reportGroup(report) ?? null) === section.id) }))
+    .filter(section => section.rows.length);
+  const picker = <ReportPicker sections={pickerSections} selected={selectedIds} onToggle={toggleReportContext}
+    onUpload={() => browseFiles(reportGroup(currentReport), route.id, true)} />;
+  const tableActions = <div className="flex flex-wrap gap-2">
+    <Button variant="secondary" size="sm" onClick={() => ask("Покажи данные отчёта")}>Показать данные</Button>
+    <Button variant="secondary" size="sm" onClick={() => ask("Посчитай итоги по числовым столбцам")}>Посчитать итоги</Button>
+  </div>;
+  const quickActions = <div className="flex flex-wrap gap-2" role="group" aria-label="Действия по отчёту">
+    {analysisActions.map((label, answer) => <Button key={label} variant="secondary" size="sm"
+      className="h-auto min-h-8 rounded-full rounded-bl-sm py-1 text-left whitespace-normal"
+      onClick={() => ask(label, answer)}>{label}</Button>)}
+  </div>;
+  const composer = <div className="chat-column chat-dock">
+    <ChatComposer value={draft} onChange={setDraft} focus={route.focusComposer}
+    onSubmit={ask} onAttach={() => browseFiles(reportGroup(currentReport), route.id)}
+    onFiles={files => void importFiles(files, reportGroup(currentReport), route.id)} onSearch={openSearch}
+    onVoice={() => setNotice({ text: "Голосовой ввод появится в следующей версии." })} /></div>;
 
-  return <SidebarProvider className="relative isolate bg-background" style={{ "--sidebar-width": "15.25rem", "--sidebar-width-icon": "4rem" }}>
-    <VectorSidebar reports={reports} chats={chats} route={route} onCatalog={catalog} onNewChat={newChat}
+  return <LayoutGroup><SidebarProvider className="relative isolate bg-background" style={{ "--sidebar-width": "15.25rem", "--sidebar-width-icon": "4rem" }}
+    open={sidebarOpen && !(panel && narrowWorkspace)} onOpenChange={setSidebarOpen}>
+    <VectorSidebar reports={reports} chats={chats} reportChatTitles={reportChatTitles} route={route} onCatalog={catalog} onNewChat={newChat}
       onChat={id => navigate("chat", id)}
-      onSearch={openSearch} onDelete={(id, name) => setModal({ kind: "deleteChat", id, name })} />
-    {route.page === "catalog" && <HomeBackdrop theme={theme} />}
+      onSearch={openSearch} onDelete={(id, name) => setModal({ kind: "deleteChat", id, name })}
+      onRename={(id, name) => setModal({ kind: "renameChat", id, name })}
+      theme={theme} onThemeChange={value => patch({ theme: value })} />
+    <AnimatePresence>{route.page === "catalog" && <HomeBackdrop key="home-backdrop" theme={theme} />}</AnimatePresence>
+    <ResizablePanelGroup orientation="horizontal" className="relative min-w-0 flex-1">
+    <ResizablePanel id="workspace-main" minSize={inlinePanel ? "360px" : undefined}>
     <SidebarInset className={"workspace-frame min-w-0 overflow-hidden bg-transparent " + (route.page !== "catalog" ? "chat-workspace" : "")}>
       <header className={"workspace-header flex h-12 shrink-0 items-center gap-2 px-4 md:h-[5.5rem] lg:px-6 " + (route.page === "catalog" ? "home-header" : "")}>
         <SidebarTrigger className="md:hidden" aria-label="Открыть боковую панель" />
         {route.page !== "catalog" && <>
           <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4 md:hidden" />
-          <Breadcrumb aria-label="Путь к текущему разделу">
+          <Breadcrumb className="min-w-0" aria-label="Путь к текущему разделу">
             <BreadcrumbList>
               <BreadcrumbItem><BreadcrumbLink render={<button type="button" onClick={catalog} />}>Отчёты</BreadcrumbLink></BreadcrumbItem>
               <BreadcrumbSeparator />
-              <BreadcrumbItem><BreadcrumbPage>{route.page === "chat" ? "AI-аналитик" : currentReport?.name}</BreadcrumbPage></BreadcrumbItem>
+              {route.page === "chat" && currentReport && <>
+                <BreadcrumbItem><BreadcrumbLink render={<button type="button" className="max-w-40 truncate sm:max-w-64"
+                  title={currentReport.name} onClick={event => showReportPanel(event.currentTarget, "preview", reportResponse(currentReport))} />}>{currentReport.name}</BreadcrumbLink></BreadcrumbItem>
+                <BreadcrumbSeparator />
+              </>}
+              <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="block min-w-0 max-w-36 truncate" title={reportChatTitles[route.id]}>
+                {reportChatTitles[route.id] !== currentReport?.name ? reportChatTitles[route.id] ?? "Чат" : "Чат"}
+              </BreadcrumbPage></BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
         </>}
-        <ToggleGroup value={[theme]} onValueChange={([value]) => value && patch({ theme: value })} variant="outline" size="sm" spacing={0} data-horizontal="" className="ml-auto shrink-0" aria-label="Цветовая тема">
-          <ToggleGroupItem value="light" aria-label="Светлая тема" title="Светлая тема"><Sun /></ToggleGroupItem>
-          <ToggleGroupItem value="dark" aria-label="Тёмная тема" title="Тёмная тема"><Moon /></ToggleGroupItem>
-        </ToggleGroup>
+        {route.page === "chat" && extraContext.length === 1 && <Button variant="ghost" size="sm" className="min-w-0"
+          title={extraContext[0].name} onClick={event => showReportPanel(event.currentTarget, "preview", reportResponse(extraContext[0]))}>
+          <FileText data-icon="inline-start" /><span className="truncate">{extraContext[0].name}</span>
+        </Button>}
+        {route.page === "chat" && extraContext.length > 1 && <DropdownMenu>
+          <DropdownMenuTrigger render={<Button ref={reportContextTrigger} variant="ghost" size="sm" />}>
+            <FileText data-icon="inline-start" />Отчёты ({extraContext.length})<ChevronDown data-icon="inline-end" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-w-72">
+            <DropdownMenuGroup>
+              {extraContext.map(report => <DropdownMenuItem key={report.id}
+                onClick={() => showReportPanel(reportContextTrigger.current, "preview", reportResponse(report))}>
+                <FileText /><span className="truncate">{report.name}</span>
+              </DropdownMenuItem>)}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>}
+        {builderBase && <Button data-guide="builder" variant="outline" size="sm" className="ml-auto shrink-0" aria-expanded={assembling}
+          aria-label="Собрать отчёт" onClick={event => openReportBuilder(event.currentTarget,
+            { ...builderBase, existingId: undefined }, undefined, builderBase.entry)}>
+          <FilePenLine data-icon="inline-start" /><span className="hidden sm:inline">Собрать отчёт</span>
+        </Button>}
       </header>
-      <Input ref={fileInput} type="file" accept=".csv,.tsv,.txt,.pdf,.xlsx" multiple hidden onChange={event => {
+      <Input ref={fileInput} type="file" multiple hidden onChange={event => {
         const files = Array.from(event.currentTarget.files);
         event.currentTarget.value = "";
-        if (files.length) void importFiles(files, fileGroup.current);
+        const { folder, chatId, reportOnly } = fileTarget.current;
+        if (files.length) void importFiles(files, folder, chatId, reportOnly);
       }} />
       {route.page === "catalog" && <div>
-        <HomePrompt onAsk={askFromHome} onAttach={() => browseFiles(null)} onSearch={openSearch} />
-        <section className={"report-library " + (dropTarget === "upload" ? "folder-target" : "")} aria-labelledby="library-title"
+        <HomePrompt onActivate={openChatFromHome} onAttach={() => browseFiles(null, openChatFromHome())}
+          onFiles={files => openChatFromHome("", files)} onSearch={openSearch} />
+        <section className="report-library" data-report-library data-drag-over={dropTarget || undefined} aria-labelledby="library-title"
           onDragOver={event => {
-            if (!dragged.current && Array.from(event.dataTransfer.types).includes("Files")) {
+            if (event.dataTransfer.types.includes("Files")) {
               event.preventDefault();
-              setDropTarget("upload");
+              setDropTarget(true);
             }
           }}
           onDragLeave={event => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(null);
+            if (!event.currentTarget.contains(event.relatedTarget)) setDropTarget(false);
           }}
           onDrop={event => {
-            if (!dragged.current && event.dataTransfer.files.length) {
+            if (event.dataTransfer.files.length) {
               event.preventDefault();
-              setDropTarget(null);
-              void importFiles(Array.from(event.dataTransfer.files), group);
+              setDropTarget(false);
+              void importFiles(Array.from(event.dataTransfer.files), null);
             }
           }}>
           <div className="library-heading flex flex-wrap items-center justify-between gap-3">
-            <h2 id="library-title">Отчёты</h2>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => startGroup()}><Folder data-icon="inline-start" />Создать группу</Button>
-              <Button variant="outline" size="sm" onClick={() => browseFiles()}><Plus data-icon="inline-start" />Добавить отчёт</Button>
-            </div>
+            <h2 id="library-title" data-guide="catalog">Отчёты</h2>
           </div>
-          <Tabs className="flex-col gap-0" data-horizontal="" value={filter} onValueChange={setFilter} aria-label="Тип отчёта">
+          {reports.length > 0 && <>
             <div className="library-toolbar flex flex-wrap items-center justify-between gap-3">
-              <TabsList>{[["all","Все"],["typical","Типовые"],["saved","Сохранённые"],["imported","Загруженные"]].map(([value, name]) =>
-                <TabsTrigger key={value} value={value}>{name}</TabsTrigger>
-              )}</TabsList>
+              <InputGroup className="w-44 sm:w-56">
+                <InputGroupInput className="h-full appearance-none py-0 leading-5" type="search" aria-label="Поиск по отчётам" placeholder="Поиск по отчётам" value={query}
+                  onChange={event => {
+                    setQuery(event.target.value);
+                    setSelectedReportIds(new Set());
+                  }} />
+                <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+              </InputGroup>
               <div className="flex flex-wrap items-center gap-2">
-                <InputGroup className="w-44 sm:w-56">
-                  <InputGroupInput className="h-full appearance-none py-0 leading-5" type="search" aria-label="Поиск по отчётам" placeholder="Поиск по отчётам" value={query} onChange={event => setQuery(event.target.value)} />
-                  <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-                </InputGroup>
-                <ToggleGroup variant="outline" spacing={0} data-horizontal="" value={[layout]} onValueChange={([value]) => value && setLayout(value)} aria-label="Вид отчётов">
-                  <ToggleGroupItem value="folders" aria-label="Папки" title="Папки"><Folder /></ToggleGroupItem>
-                  <ToggleGroupItem value="list" aria-label="Список" title="Список"><List /></ToggleGroupItem>
-                </ToggleGroup>
+                {selectedTableReports.length > 0 && <Button variant="destructive" size="sm" onClick={() => setModal({
+                  kind: "deleteReport",
+                  ids: selectedTableReports.map(({ report }) => report.id),
+                  name: selectedTableReports[0].report.name,
+                })}><Trash2 data-icon="inline-start" />Удалить выбранные ({selectedTableReports.length})</Button>}
+                <Button variant="outline" size="sm" onClick={() => browseFiles()}><Plus data-icon="inline-start" />Добавить отчёт</Button>
               </div>
             </div>
-            <AutoHeight className="-m-px p-px" deps={[filter]} transition={{ duration: 0.22, ease: "easeOut" }}>
-              <TabsContent value={filter} render={<Effect key={filter} fade={{ initialOpacity: 0.35 }}
-                slide={{ direction: "up", offset: 4 }} transition={{ duration: 0.18, ease: "easeOut" }} />}>
-                {group && <Breadcrumb className="mb-4" aria-label="Путь к папке">
-                  <BreadcrumbList>
-                    <BreadcrumbItem><BreadcrumbLink render={<button type="button" onClick={() => changeGroup(null)} />}>Все папки</BreadcrumbLink></BreadcrumbItem>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem><BreadcrumbPage>{getFolder(group)?.name}</BreadcrumbPage></BreadcrumbItem>
-                  </BreadcrumbList>
-                </Breadcrumb>}
-                {!!visibleFolders.length && <div className="library-gallery">
-                  {visibleFolders.map(folder => <Card key={folder.id} className={"library-tile " + (dropTarget === folder.id ? "folder-target" : "")} {...dragProps(folder.id, "folder")}>
-                    <div className="tile-menu"><Actions label={"Действия группы " + folder.name} sections={[[
-                      ["Переименовать группу", Pencil, () => setModal({ kind: "rename", id: folder.id, name: folder.name })],
-                      ["Добавить отчёт в группу", FolderPlus, () => browseFiles(folder.id)],
-                    ]]} /></div>
-                    <Button variant="ghost" className="tile-open" onClick={() => changeGroup(folder.id)}>
-                      <FolderOpen className="tile-symbol" />
-                      <span className="tile-title">{folder.name}</span>
-                      <span className="tile-meta">{reportTotal(folder.count)}</span>
-                    </Button>
-                  </Card>)}
-                </div>}
-                {!(visible.length || visibleFolders.length) && <Empty>
-                  <EmptyHeader><EmptyDescription>{query ? "По этому запросу ничего не найдено." : "В этом разделе пока нет отчётов."}</EmptyDescription></EmptyHeader>
-                </Empty>}
-                {!!tableReports.length && <div className="library-table overflow-hidden rounded-lg border"><Table>
-                  <TableHeader className="bg-muted/45"><TableRow>
-                    <TableHead className="pl-4">Название</TableHead>
-                    <TableHead>Главный вывод</TableHead>
-                    <TableHead>Папка</TableHead>
-                    <TableHead>Период</TableHead>
-                    <TableHead>Статус</TableHead>
-                    <TableHead className="w-12"><span className="sr-only">Действия</span></TableHead>
-                  </TableRow></TableHeader>
-                  <TableBody>{tableReports.map(({ report, summary, status, sourceName }) => <TableRow key={report.id} className={dropTarget === report.id ? "folder-target" : ""} {...dragProps(report.id, "report")}>
-                    <TableCell className={sourceName ? "pl-9" : "pl-3"}><ReportTitleLink report={report} sourceName={sourceName} onOpen={() => navigate("view", report.id)} /></TableCell>
-                    <TableCell className="min-w-52 whitespace-normal">{summary}</TableCell>
-                    <TableCell>{getFolder(report.group)?.name || "—"}</TableCell>
-                    <TableCell>{report.period}</TableCell>
-                    <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
-                    <TableCell><Actions label={"Действия отчёта " + report.name} sections={reportMenu(report)} /></TableCell>
-                  </TableRow>)}</TableBody>
-                </Table></div>}
-                {layout === "folders" && !!reportCards.length && <div className="library-gallery">
-                  {reportCards.map(report => <Card key={report.id} className={"library-tile " + (dropTarget === report.id ? "folder-target" : "")} {...dragProps(report.id, "report")}>
-                    <div className="tile-menu"><Actions label={"Действия отчёта " + report.name} sections={reportMenu(report)} /></div>
-                    <Button variant="ghost" className="tile-open" onClick={() => navigate("view", report.id)}>
-                      <FileText className="tile-symbol" />
-                      <span className="tile-title">{report.name}</span>
-                      <span className="tile-meta">{types[report.type]} · {report.period}</span>
-                    </Button>
-                  </Card>)}
-                </div>}
-              </TabsContent>
-            </AutoHeight>
-          </Tabs>
+            {tableReports.length > 0 ? <div className="library-table overflow-hidden rounded-lg border"><Table>
+              <TableHeader className="bg-muted/45"><TableRow>
+                <TableHead className="w-9 pl-3">
+                  <Checkbox aria-label="Выбрать все показанные отчёты" checked={allReportsSelected}
+                    indeterminate={!allReportsSelected && selectedTableReports.length > 0}
+                    className="data-indeterminate:[&_[data-slot=checkbox-indicator]]:hidden data-indeterminate:before:h-0.5 data-indeterminate:before:w-2 data-indeterminate:before:bg-current"
+                    onCheckedChange={() => setSelectedReportIds(new Set(allReportsSelected ? [] : tableReports.map(({ report }) => report.id)))} />
+                </TableHead>
+                <TableHead className="pl-4">Название</TableHead>
+                <TableHead>Главный вывод</TableHead>
+                <TableHead>Период</TableHead>
+                <TableHead>Статус</TableHead>
+                <TableHead className="w-12"><span className="sr-only">Действия</span></TableHead>
+              </TableRow></TableHeader>
+              <TableBody><AnimatePresence initial={false}>
+                {tableReports.map(row => {
+                  const { report } = row;
+                  return <CatalogReportRow key={report.id} row={row} searching={searching}
+                    selected={selectedReportIds.has(report.id)} onSelect={checked => selectReport(report.id, checked)}
+                    onToggle={() => toggleReportChildren(report.id)} onOpen={() => navigate("chat", report.id)}
+                    menu={reportMenu(report)} />;
+                })}
+              </AnimatePresence></TableBody>
+            </Table></div> : <Empty>
+              <EmptyHeader><EmptyDescription>По этому запросу ничего не найдено.</EmptyDescription></EmptyHeader>
+            </Empty>}
+          </>}
+          {reports.length === 0 && <Empty className="min-h-44 border">
+            <EmptyHeader><EmptyDescription>Перетащите отчёт сюда, чтобы начать работу.</EmptyDescription></EmptyHeader>
+            <Button variant="outline" size="sm" onClick={() => browseFiles()}><FileUp data-icon="inline-start" />Выбрать файл</Button>
+          </Empty>}
         </section>
       </div>}
       {route.page === "chat" && <section className="chat-stage" aria-label={currentReport ? "Чат по отчёту «" + currentReport.name + "»" : "Чат с AI-аналитиком"}>
         <MessageScrollerProvider key={route.id} autoScroll>
-          {messages.length === 0 ? <div className="min-h-0 overflow-auto"><Empty className="min-h-full px-4 py-6">
-            <EmptyHeader>
-              <EmptyTitle>Что хотите узнать?</EmptyTitle>
-              <EmptyDescription>Задайте вопрос по финансовым данным или выберите готовый.</EmptyDescription>
-            </EmptyHeader>
-            <div className="chat-column grid auto-rows-fr gap-2 sm:grid-cols-2">
-              {(imported ? ["Покажи данные отчёта", "Какие итоги по числовым столбцам?"] : questions).map((question, index) =>
-                <Button key={question} variant="outline" className="h-full min-h-16 w-full justify-start py-2 text-left whitespace-normal" onClick={() => ask(question, imported ? undefined : index)}>{question}</Button>
-              )}
-            </div>
-          </Empty></div> : <MessageScroller className="chat-thread">
+          <MessageScroller className="chat-thread">
             <MessageScrollerViewport className="chat-viewport">
-              <MessageScrollerContent className="chat-column gap-6 pt-4" aria-live="polite">
-                {messages.map((entry, index) => {
-                  const data = entry.answer !== undefined ? answerData(entry.answer, entry.scope)
-                    : entry.fileMode ? importAnswer(currentReport, entry.fileMode) : null;
-                  const id = entry.id || (route.id + ":" + index);
-                  const clarification = clarificationsEnabled && (entry.clarification || (!data ? "topic" : undefined));
+              <MessageScrollerContent className="chat-column gap-0 pt-3 pb-3" aria-live="polite">
+                {!detail && <MessageScrollerItem messageId="welcome" className="chat-intro">
+                  <Message className="justify-start"><MessageContent className="gap-2">
+                    <div className="text-sm leading-6">
+                      <p className="font-medium">Здравствуйте! Чем могу помочь?</p>
+                      <p>Я помогу сравнить показатели, найти отклонения и разобраться в отчётах.</p>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2" role="group" aria-label="Быстрые действия">
+                      {picker}
+                      {messages.length === 0 && quickActions}
+                    </div>
+                  </MessageContent></Message>
+                </MessageScrollerItem>}
+                {detail && <MessageScrollerItem messageId={detail.key}>
+                  <div className="chat-reply grid gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div><h1 className="text-2xl font-semibold">{currentReport.name}</h1>
+                        <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><ReportBadge type={currentReport.type} />{currentReport.period}</div>
+                      </div>
+                      {imported && <Button variant="outline" size="sm" onClick={() => download(currentReport)}>Скачать файл</Button>}
+                      {currentReport.type === "saved" && <Button variant="outline" size="sm" onClick={() => void exportReport(currentReport)}>
+                        <Download data-icon="inline-start" />Скачать PDF
+                      </Button>}
+                    </div>
+                    <Answer response={detail} draggable={assembling} />
+                    {replyToolbar([detail], null, null)}
+                    {messages.length === 0 && <div className="flex flex-col items-start gap-2">
+                      {picker}{imported ? currentReport.sample && tableActions : quickActions}
+                    </div>}
+                  </div>
+                </MessageScrollerItem>}
+                {chatEntries.map(({ entry, id, responses }, index) => {
+                  if (entry.attachmentIds?.length) {
+                    const attachments = entry.attachmentIds.map(id => getReport(id) ?? workspace.chatFiles?.[id]).filter(Boolean);
+                    return <React.Fragment key={id}>
+                      <MessageScrollerItem className="chat-question" messageId={id + ":files"} scrollAnchor>
+                        <Message align="end"><MessageContent className="gap-1">
+                          <MessageHeader className="gap-2 px-0">
+                            <span className="chat-question-time"><AnswerTime timestamp={entry.askedAt} /></span>Вы
+                          </MessageHeader>
+                          <AttachmentGroup className="max-w-full">
+                            {attachments.map(file => <ChatAttachment key={file.id} file={file}
+                              onOpen={event => file.imageType ? setPhoto(file)
+                                : showReportPanel(event.currentTarget, "preview", reportResponse(file))}
+                              onDownload={() => void download(file)} />)}
+                            {attachments.length < entry.attachmentIds.length && <Badge variant="outline">Отчёт удалён</Badge>}
+                          </AttachmentGroup>
+                        </MessageContent></Message>
+                      </MessageScrollerItem>
+                      {attachments.length > 0 && <MessageScrollerItem messageId={id + ":next"}>
+                        <Message><MessageContent className="gap-2">
+                          <p>{attachments.some(file => !file.imageType)
+                            ? "Отчёт добавлен. Что хотите с ним сделать?"
+                            : "Фото добавлено в чат. Для расчётов выберите или загрузите отчёт."}</p>
+                          {index === messages.length - 1 && <div className="flex flex-col items-start gap-2">{quickActions}{picker}</div>}
+                        </MessageContent></Message>
+                      </MessageScrollerItem>}
+                    </React.Fragment>;
+                  }
+                  const clarification = entry.clarification;
+                  const fallbackText = entry.fileContextOnly
+                    ? "Для этого действия в прикреплённом файле не определены нужные показатели. Для CSV, TSV и табличного TXT можно посмотреть строки или суммы числовых столбцов."
+                    : entry.noContextMatch
+                    ? "В выбранных отчётах нет данных для этого действия. Выберите другой отчёт или задайте вопрос об этих данных."
+                    : "Попробуйте спросить о выручке, налогах, пенях или контрагентах из отчётов.";
                   return <React.Fragment key={id}>
-                    <MessageScrollerItem messageId={id + ":question"} scrollAnchor>
+                    <MessageScrollerItem className="chat-question" messageId={id + ":question"} scrollAnchor>
                       <Effect asChild fade slide={{ direction: "up", offset: 6 }} initial={streamId === entry.id ? "hidden" : false}
                         transition={{ duration: 0.2, ease: "easeOut" }}>
-                        <Message align="end"><MessageContent>
-                          <Bubble align="end" variant="muted"><BubbleContent>{entry.text}</BubbleContent></Bubble>
+                        <Message align="end"><MessageContent className="gap-1">
+                          <MessageHeader className="gap-2 px-0">
+                            <span className="chat-question-time"><AnswerTime timestamp={entry.askedAt} /></span>Вы
+                          </MessageHeader>
+                          <Bubble align="end" variant="secondary"><BubbleContent className="rounded-br-sm">{entry.text}</BubbleContent></Bubble>
                         </MessageContent></Message>
                       </Effect>
+                      {entry.contextIds?.length > 0 && <div className="mt-1 flex flex-wrap justify-end gap-1">
+                        {entry.contextIds.map(getReport).filter(Boolean).map(report => <Badge key={report.id} variant="secondary" className="rounded-br-sm">{report.name}</Badge>)}
+                      </div>}
                     </MessageScrollerItem>
-                    {(clarification || data) && <MessageScrollerItem messageId={id + ":answer"}>
-                      <Message><MessageContent className="gap-3">
-                      {clarification ? <ChatClarification kind={clarification} resolved={index !== messages.length - 1} onChoose={value => {
+                    <MessageScrollerItem messageId={id + ":answer"}>
+                      <Message className="chat-reply"><MessageContent className="gap-2">
+                      {entry.greeting ? <><p>Здравствуйте! Выберите отчёт или задайте вопрос о показателях.</p>
+                        <div className="flex flex-wrap gap-2">{picker}{quickActions}</div></>
+                      : clarification ? <ChatClarification kind={clarification} resolved={index !== messages.length - 1} onChoose={value => {
                         if (clarification === "revenue") ask(value === "trade" ? "Только Вектор-Торг" : "Вся группа", 2, value === "trade" ? "trade" : undefined);
                         else ask(questions[Number(value)], Number(value));
-                      }} /> : <ChatReply data={data} animate={Boolean(entry.id) && streamId === entry.id} onSave={entry.answer === undefined ? undefined : () => {
-                        const name = entry.scope === "trade" ? "Выручка Вектор-Торг" : reportNames[entry.answer];
-                        setModal({ kind: "save", name, entry });
-                      }}>
-                        {entry.answer === 2 && !entry.scope && <Button variant="outline" className="w-fit" onClick={() => ask("Только Вектор-Торг", 2, "trade")}>Только Вектор-Торг</Button>}
-                      </ChatReply>}
+                      }} /> : responses.length ? responses.map(response =>
+                        <ChatReply key={response.key} response={response} draggable={assembling}
+                          animate={Boolean(entry.id) && streamId === entry.id && responses.length === 1}>
+                            {responses.length === 1 && replyToolbar(responses, entry, id)}
+                        </ChatReply>
+                      ) : <><Answer response={{ key: id, data: { text: fallbackText } }} />
+                        {entry.fileContextOnly && tableActions}
+                        {entry.noContextMatch && <div>{picker}</div>}
+                        {replyToolbar([{ key: id, data: { text: fallbackText } }], entry, id, false)}</>}
+                      {responses.length > 1 && replyToolbar(responses, entry, id)}
                       </MessageContent></Message>
-                    </MessageScrollerItem>}
+                    </MessageScrollerItem>
                   </React.Fragment>;
                 })}
               </MessageScrollerContent>
             </MessageScrollerViewport>
             {messages.length > 0 && <MessageScrollerButton aria-label="К последнему сообщению" />}
-          </MessageScroller>}
+          </MessageScroller>
         </MessageScrollerProvider>
         {composer}
       </section>}
-      {route.page === "view" && currentReport && <section className="chat-stage" aria-label={currentReport.name}>
-        <div className="min-h-0 overflow-auto">
-          <div className="mx-auto grid w-full max-w-4xl gap-4 p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><h1 className="text-2xl font-semibold">{currentReport.name}</h1><div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><ReportBadge type={currentReport.type} />{currentReport.period}</div></div>
-              {imported && <Button variant="outline" onClick={() => download(currentReport)}>Скачать файл</Button>}
-            </div>
-            {currentReport.question && <p className="text-sm text-muted-foreground">{currentReport.question}</p>}
-            <Answer data={imported ? importAnswer(currentReport, "preview") : answerData(currentReport.answer, currentReport.scope)} />
-          </div>
-        </div>
-        {composer}
-      </section>}
     </SidebarInset>
-    <WorkspaceSearch open={searchOpen} onOpenChange={setSearchOpen} reports={reports} chats={chats}
+    </ResizablePanel>
+    {inlinePanel && <ResizableHandle withHandle className="bg-transparent [&>div]:opacity-0 hover:[&>div]:opacity-100 focus-visible:[&>div]:opacity-100"
+      aria-label="Ширина панели отчёта" />}
+    {inlinePanel && <ResizablePanel id="report-panel" className="h-dvh" defaultSize={panelSize.current} minSize="300px"
+      maxSize="58%" onResize={size => { if (size.asPercentage > 0) panelSize.current = size.asPercentage + "%"; }}>
+      {reportPanel}
+    </ResizablePanel>}
+    </ResizablePanelGroup>
+    {!inlinePanel && reportPanel}
+    {photo && <PhotoPreview file={photo} onClose={() => setPhoto(null)} />}
+    {(!panel || tourStep !== null) && <WorkspaceGuide step={tourStep} onStep={changeGuideStep} route={route} />}
+    <WorkspaceSearch open={searchOpen} onOpenChange={setSearchOpen} reports={reports} chats={chats} reportChatTitles={reportChatTitles}
       returnFocus={searchTrigger} onSelect={entry => { setSearchOpen(false); navigate(entry.page, entry.id); }} />
     <Dialog open={Boolean(modal)} onOpenChange={open => { if (!open) setModal(null); }}>
       {modal && <DialogContent>
         <DialogHeader><DialogTitle>{modalTitles[modal.kind]}</DialogTitle><DialogDescription>
           {modal.kind === "deleteChat" ? "История чата «" + modal.name + "» будет удалена. Связанные отчёты останутся в каталоге."
-            : modal.kind === "group" && modal.ids.length ? "Отчёты: " + modal.ids.map(id => getReport(id)?.name).join(", ") : modal.kind === "save" ? "Отчёт появится в общем каталоге." : modal.kind === "move" ? getReport(modal.id)?.name : "Название будет видно в каталоге."}
+            : modal.kind === "deleteReport" ? batchDelete
+              ? "Выбранные отчёты и их чаты будут удалены. Остальные отчёты останутся в каталоге."
+              : "«" + modal.name + "» и его чат будут удалены. Отчёты, созданные на его основе, останутся в каталоге."
+            : "Название будет видно в списке чатов."}
         </DialogDescription></DialogHeader>
-        {modal.kind === "deleteChat" ? <DialogFooter>
+        {modal.kind !== "renameChat" ? <DialogFooter>
           <Button variant="outline" onClick={() => setModal(null)}>Отмена</Button>
-          <Button variant="destructive" onClick={deleteChat}>Удалить чат</Button>
+          <Button variant="destructive" onClick={modal.kind === "deleteReport" ? deleteReports : deleteChat}>
+            {modal.kind === "deleteReport" ? batchDelete ? "Удалить выбранные (" + modal.ids.length + ")" : "Удалить отчёт" : "Удалить чат"}
+          </Button>
         </DialogFooter> : <form className="grid gap-4" onSubmit={finishDialog}>
           <FieldGroup>
-          {modal.kind === "move" ? <Field>
-            <FieldLabel htmlFor="report-folder">Группа</FieldLabel>
-            <NativeSelect className="w-full" id="report-folder" name="folder" defaultValue={getReport(modal.id)?.group ?? folders[0]?.id}>
-              {folders.map(folder => <NativeSelectOption key={folder.id} value={folder.id}>{folder.name}</NativeSelectOption>)}
-            </NativeSelect>
-          </Field> : <Field>
-            <FieldLabel htmlFor="report-name">Название</FieldLabel>
-            <Input id="report-name" name="name" required maxLength={90} defaultValue={modal.name} />
-          </Field>}
+          <Field>
+            <FieldLabel htmlFor="report-chat-name">Название чата</FieldLabel>
+            <Input id="report-chat-name" name="name" required maxLength={90} defaultValue={modal.name} />
+          </Field>
           </FieldGroup>
-          <DialogFooter><Button type="button" variant="outline" onClick={() => setModal(null)}>Отмена</Button><Button type="submit">{modal.kind === "group" ? "Создать" : modal.kind === "move" ? "Переместить" : "Сохранить"}</Button></DialogFooter>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setModal(null)}>Отмена</Button><Button type="submit">Сохранить</Button></DialogFooter>
         </form>}
       </DialogContent>}
     </Dialog>
-  </SidebarProvider>;
+  </SidebarProvider></LayoutGroup>;
 }
 
 createRoot(document.getElementById("root")).render(<Toaster><App /></Toaster>);

@@ -25,7 +25,18 @@ async function fileAccess(id,file){
   }
 }
 
-export { fileAccess, filesInSession };
+async function removeFile(id) {
+  filesInSession.delete(id);
+  const db = await localFiles();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("attachments", "readwrite");
+    tx.objectStore("attachments").delete(id);
+    tx.oncomplete = resolve;
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+
+export { fileAccess, filesInSession, removeFile };
 export async function inspectFile(file, extension) {
   const report={};
   const source=(await file.text()).replace(/^\uFEFF/,"");
